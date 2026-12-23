@@ -87,6 +87,7 @@ cd examples/mini-shop                # then open okad-out/story.html
 
 ```text
 okad update            get the latest release and refresh the skill
+okad update --github   the same, with the unreleased version from GitHub
 okad render [path]     rebuild story.html from story.json
 okad open [path]       print where story.html is
 okad diff old.json     what changed between an older story.json and this one
