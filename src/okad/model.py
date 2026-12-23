@@ -16,6 +16,7 @@ NodeKind = Literal[
     "action",
     "route",
     "handler",
+    "module",
     "service",
     "store",
     "entity",

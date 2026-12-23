@@ -78,6 +78,8 @@ _NAVIGATE = re.compile(r"""(?:href=|to=|push\(|replace\(|redirect\(|navigate\()\
 _JS_NAMES = re.compile(r"""\b(import|export)\s+(?:type\s+)?([\w$*{][^'";()=]*?)\s*\bfrom\s*['"]([^'"\n]+)['"]""")
 _JS_EXPORT = re.compile(r"\bexport\s+(?:declare\s+)?(?:async\s+)?(?:function\*?|const|let|class|type|interface|enum)\s+(\w+)")
 _JS_EXPORT_LIST = re.compile(r"\bexport\s*(?:type\s*)?\{([^}]*)\}(?!\s*from)")
+_RS_PUBLIC_MOD = re.compile(r"^pub\s+mod\s+(\w+)\s*;", re.MULTILINE)
+_RS_PUBLIC_USE = re.compile(r"^pub\s+use\s+([^;]+)", re.MULTILINE)
 _PY_EXPORT = re.compile(r"^(?:(?:async\s+)?def|class)\s+(\w+)|^(\w+)\s*(?::[^=\n]+)?=", re.MULTILINE)
 _BLOCK_NAME = re.compile(
     r"(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:def|class|function\*?|const|let|var|func|fn)\s+(\w+)|(\w+)\s*(?::[^=\n]+)?="
@@ -153,6 +155,8 @@ class FileFacts:
     wanted: dict[str, set[str] | None] = field(default_factory=dict)  # imported file -> names, None = all
     reexports: list[tuple[str, set[str] | None]] = field(default_factory=list)
     has_logic: bool = False
+    public: set[str] = field(default_factory=set)  # files a library shows its users here
+    source: str | None = None  # the C or C++ file behind this header
 
 
 def scan(root: Path, detect: dict[str, Any]) -> tuple[dict[str, FileFacts], dict[str, str]]:
@@ -173,6 +177,7 @@ def scan(root: Path, detect: dict[str, Any]) -> tuple[dict[str, FileFacts], dict
         # A header is described by its source file, unless that file only includes it.
         if rel.endswith(C_EXT) and (source := resolver.c_source(rel)) and facts[source].has_logic:
             facts[rel].has_logic = False
+            facts[rel].source = source
     _see_through_barrels(facts)
     for rel in groups.get("schema", []):
         text = _read(root / rel) or ""
@@ -208,7 +213,24 @@ def _read_facts(rel: str, text: str, resolver: Resolver, tables: dict[str, str])
     else:
         f.exports = set(_JS_EXPORT.findall(text)) | {n for m in _JS_EXPORT_LIST.findall(text) for n in _names(m, last=True)}
     _read_uses(f, rel, text, resolver)
+    f.public = _public_files(f, rel, text, resolver)
     return f
+
+
+def _public_files(f: FileFacts, rel: str, text: str, resolver: Resolver) -> set[str]:
+    """A header under include/ is public, and so is what the front file of a package hands on."""
+    *dirs, name = rel.split("/")
+    if name.endswith(C_EXT):
+        return {rel} if "include" in dirs and not re.search(r"\.c\w*$|[-_.]inl\b", name) else set()
+    if name == "lib.rs":
+        code = _no_comments(text)
+        paths = [[mod] for mod in _RS_PUBLIC_MOD.findall(code)]
+        paths += [path for tree in _RS_PUBLIC_USE.findall(code) for path in _rust_paths(tree)]
+        return {hit[0] for path in paths if path and (hit := resolver.rust(rel, path))} - {rel}
+    home = "/".join(dirs[:-1] if dirs and dirs[-1] in ("src", "lib") else dirs)
+    if name == "__init__.py" or (name.startswith("index.") and home in resolver.packages.values()):
+        return {target for target, _ in f.reexports}
+    return set()
 
 
 def _read_uses(f: FileFacts, rel: str, text: str, resolver: Resolver) -> None:
