@@ -18,8 +18,8 @@ engineering updates and conventional commit messages (see CONTRIBUTING.md).
 
 ## Git authorship
 
-Commits must be **Abmstpha only** (`Abmstpha <21007@esp.mr>`).
-Never add `Co-authored-by: Cursor` or any Cursor contributor trailer.
+Commits belong to the person who makes them: keep their configured `git` name and email.
+Never credit an AI assistant, as author or in a trailer such as `Co-authored-by: Cursor`.
 Use `commit-tree` with explicit `GIT_AUTHOR_*` / `GIT_COMMITTER_*` if the host would inject Cursor.
 Hooks live in `.githooks/` (`prepare-commit-msg` strips Cursor trailers; `commit-msg` rejects them).
 

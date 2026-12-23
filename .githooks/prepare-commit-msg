@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Strip AI / Cursor co-author trailers. Only Abmstpha is the committer on this repo.
+# Strip Cursor co-author trailers. Only people are credited on this repo.
 # Installed as prepare-commit-msg (and mirrored under .githooks/).
 set -euo pipefail
 
