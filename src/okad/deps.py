@@ -77,7 +77,7 @@ _VERB_CALL = re.compile(
 )
 # `api("POST", "/carts")`: the method first, as helpers around fetch take it.
 _METHOD_CALL = re.compile(rf"""(?<![\w$])([\w$]+)[ \t]*{_TYPE_ARGS}\(\s*['"](?:{VERBS})['"]\s*,\s*['"`]([^'"`\n]+)['"`]""", re.IGNORECASE)
-# What a client puts in front of every path: fetch(`/api${{path}}`) or baseURL: "/api".
+# What a client puts in front of every path: fetch(`/api${url}`) or baseURL: "/api".
 _CLIENT_BASE = re.compile(
     r"""\b(?:fetch|axios|ky)\s*\(\s*`(/[\w./-]{0,80}[\w.-])\$\{[\w.$]{1,80}\}`|\bbaseURL\s*[:=]\s*['"`](/[\w./-]{0,80}[\w.-])['"`]"""
 )
