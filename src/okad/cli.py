@@ -4,18 +4,18 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Optional
+from typing import Annotated
 
 import typer
 from rich.console import Console
-from rich.markdown import Markdown
 
 from okad import __version__
 from okad.detect import detect, summarize_detect, write_detect
-from okad.extract import extract_skeleton, skeleton_brief, write_skeleton
+from okad.extract import extract_skeleton, write_skeleton
 from okad.merge import load_story, merge_story, save_story
+from okad.model import StoryGraph
 from okad.query import explain as explain_node
-from okad.query import path_between, query
+from okad.query import file_deps, path_between, query
 from okad.report import write_report
 from okad.viz import render_html
 
@@ -26,6 +26,35 @@ app = typer.Typer(
     add_completion=False,
 )
 console = Console()
+
+DEFAULT_GRAPH = Path("okad-out/story.json")
+
+
+Root = Annotated[Path, typer.Argument(help="Codebase root")]
+Graph = Annotated[Path, typer.Option("--graph", help="Path to story.json")]
+Platform = Annotated[str, typer.Option("--platform", help="claude|codex|cursor|agents|auto")]
+
+
+def _load(path: Path) -> StoryGraph:
+    if not path.exists():
+        console.print(f"[red]No map at {path}.[/red] Run /okad or `okad build` first.")
+        raise typer.Exit(1)
+    return load_story(path)
+
+
+def _scan(root: Path) -> StoryGraph:
+    """Detect files, write the skeleton files, and return the skeleton."""
+    out = _out_dir(root)
+    result = detect(root)
+    if result["total_files"] == 0:
+        console.print("[red]No supported files found.[/red]")
+        raise typer.Exit(1)
+    write_detect(result, out / "detect.json")
+    graph = extract_skeleton(root, result)
+    write_skeleton(graph, out)
+    # Output that agents read goes through plain print: no wrapping, no padding.
+    print(summarize_detect(result))
+    return graph
 
 
 def _out_dir(root: Path) -> Path:
@@ -45,7 +74,7 @@ def version_cmd() -> None:
 
 @app.command("detect")
 def detect_cmd(
-    path: Path = typer.Argument(Path("."), help="Codebase root"),
+    path: Root = Path(),
 ) -> None:
     """Scan a codebase and print a corpus summary."""
     root = path.resolve()
@@ -58,34 +87,18 @@ def detect_cmd(
 
 @app.command("skeleton")
 def skeleton_cmd(
-    path: Path = typer.Argument(Path("."), help="Codebase root"),
+    path: Root = Path(),
 ) -> None:
     """Build a structural skeleton (no LLM). Seeds for the story pass."""
     root = path.resolve()
-    out = _out_dir(root)
-    result = detect(root)
-    write_detect(result, out / "detect.json")
-    if result["total_files"] == 0:
-        console.print("[red]No supported files found.[/red]")
-        raise typer.Exit(1)
-    graph = extract_skeleton(root, result)
-    write_skeleton(graph, out / "skeleton.json")
-    (out / "skeleton.md").write_text(skeleton_brief(graph), encoding="utf-8")
-    console.print(summarize_detect(result))
-    console.print(
-        f"Skeleton: {len(graph.nodes)} nodes, {len(graph.edges)} edges → {out / 'skeleton.json'}"
-    )
-    console.print(
-        "[dim]Next: host model authors story.json (see /okad skill), then `okad finalize`.[/dim]"
-    )
+    graph = _scan(root)
+    print(f"Skeleton: {len(graph.nodes)} nodes, {len(graph.edges)} links. Read {_out_dir(root) / 'skeleton.md'}")
 
 
 @app.command("finalize")
 def finalize_cmd(
-    path: Path = typer.Argument(Path("."), help="Codebase root"),
-    story: Optional[Path] = typer.Option(
-        None, "--story", help="LLM story JSON (default okad-out/story.draft.json)"
-    ),
+    path: Root = Path(),
+    story: Annotated[Path | None, typer.Option("--story", help="Story draft, default okad-out/story.draft.json")] = None,
 ) -> None:
     """Merge story draft onto skeleton and emit story.html + report."""
     root = path.resolve()
@@ -101,90 +114,95 @@ def finalize_cmd(
         raise typer.Exit(1)
 
     skeleton = load_story(skel_path)
-    draft = json.loads(draft_path.read_text(encoding="utf-8"))
+    try:
+        draft = json.loads(draft_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as err:
+        console.print(f"[red]{draft_path.name} is not valid JSON:[/red] {err}")
+        raise typer.Exit(1) from err
     graph = merge_story(skeleton, draft)
     save_story(graph, out / "story.json")
     html = render_html(graph, out / "story.html")
     report = write_report(graph, out / "STORY_REPORT.md")
-    console.print(
-        f"[green]Story map ready[/green]: {len(graph.nodes)} nodes · "
-        f"{len(graph.journeys)} journeys · {len(graph.requests)} requests · "
-        f"{len(graph.data_flows)} data flows"
+    print(
+        f"Story map ready: {len(graph.nodes)} nodes, {len(graph.journeys)} journeys, "
+        f"{len(graph.requests)} requests, {len(graph.data_flows)} data flows"
     )
-    console.print(f"  {html}")
-    console.print(f"  {report}")
-    console.print(f"  {out / 'story.json'}")
+    for made in (html, report, out / "story.json"):
+        print(f"  {made}")
+    warnings = graph.meta.get("warnings", [])
+    for warning in warnings[:20]:
+        print(f"  warning: {warning}")
+    if len(warnings) > 20:
+        print(f"  … {len(warnings) - 20} more warnings in story.json")
 
 
 @app.command("build")
 def build_cmd(
-    path: Path = typer.Argument(Path("."), help="Codebase root"),
+    path: Root = Path(),
 ) -> None:
     """Skeleton-only build + placeholder viz (no LLM story yet)."""
     root = path.resolve()
     out = _out_dir(root)
-    result = detect(root)
-    write_detect(result, out / "detect.json")
-    if result["total_files"] == 0:
-        console.print("[red]No supported files found.[/red]")
-        raise typer.Exit(1)
-    graph = extract_skeleton(root, result)
-    write_skeleton(graph, out / "skeleton.json")
-    (out / "skeleton.md").write_text(skeleton_brief(graph), encoding="utf-8")
+    graph = _scan(root)
     save_story(graph, out / "story.json")
-    render_html(graph, out / "story.html")
     write_report(graph, out / "STORY_REPORT.md")
-    console.print(summarize_detect(result))
-    console.print(
-        f"[yellow]Skeleton map[/yellow] written to {out}/ — "
-        "run /okad in Claude Code or Codex for the full story pass."
-    )
+    print(f"Skeleton map: {render_html(graph, out / 'story.html')}")
+    print("Run /okad in your coding agent to add journeys, requests and data flows.")
 
 
 @app.command("query")
 def query_cmd(
-    question: str = typer.Argument(..., help="Natural-language question"),
-    graph: Path = typer.Option(Path("okad-out/story.json"), "--graph"),
-    budget: int = typer.Option(1800, "--budget"),
+    question: Annotated[str, typer.Argument(help="Natural-language question")],
+    graph: Graph = DEFAULT_GRAPH,
+    budget: Annotated[int, typer.Option("--budget", help="Most tokens to print")] = 600,
 ) -> None:
     """Answer a question from the story graph."""
-    g = load_story(graph)
-    console.print(Markdown(query(question, g, budget=budget)))
+    print(query(question, _load(graph), budget=budget))
 
 
 @app.command("path")
 def path_cmd(
-    a: str = typer.Argument(..., help="Start node label or id"),
-    b: str = typer.Argument(..., help="End node label or id"),
-    graph: Path = typer.Option(Path("okad-out/story.json"), "--graph"),
+    a: Annotated[str, typer.Argument(help="Start node label or id")],
+    b: Annotated[str, typer.Argument(help="End node label or id")],
+    graph: Graph = DEFAULT_GRAPH,
 ) -> None:
     """Shortest story path between two nodes."""
-    g = load_story(graph)
-    console.print(path_between(a, b, g))
+    print(path_between(a, b, _load(graph)))
 
 
 @app.command("explain")
 def explain_cmd(
-    name: str = typer.Argument(..., help="Node or journey name"),
-    graph: Path = typer.Option(Path("okad-out/story.json"), "--graph"),
+    name: Annotated[str, typer.Argument(help="Node or journey name")],
+    graph: Graph = DEFAULT_GRAPH,
 ) -> None:
     """Explain a node or journey in plain language."""
-    g = load_story(graph)
-    console.print(Markdown(explain_node(name, g)))
+    print(explain_node(name, _load(graph)))
+
+
+@app.command("deps")
+def deps_cmd(
+    file: Annotated[str, typer.Argument(help="File path, or part of one")],
+    path: Annotated[Path, typer.Option("--root", help="Codebase root")] = Path(),
+) -> None:
+    """Show what a file imports, what uses it, and how far a change reaches."""
+    deps_path = _out_dir(path.resolve()) / "deps.json"
+    if not deps_path.exists():
+        console.print("[red]No deps.json yet.[/red] Run `okad skeleton` first.")
+        raise typer.Exit(1)
+    print(file_deps(file, deps_path))
 
 
 @app.command("install")
 def install_cmd(
-    platform: str = typer.Option(
-        "auto",
-        "--platform",
-        help="claude|codex|cursor|agents|auto",
-    ),
+    platform: Platform = "auto",
+    project: Annotated[
+        bool, typer.Option("--project", help="Also write the skill and an AGENTS.md note into this folder")
+    ] = False,
 ) -> None:
     """Install the /okad skill into your coding agent."""
     from okad.install import install
 
-    targets = install(platform)
+    targets = install(platform, project=project)
     if not targets:
         console.print("[red]No install targets found.[/red]")
         raise typer.Exit(1)
@@ -220,15 +238,13 @@ def _self_upgrade() -> bool:
     else:
         cmd = [sys.executable, "-m", "pip", "install", "-U", f"git+{REPO_URL}"]
     console.print(f"[dim]$ {' '.join(cmd)}[/dim]")
-    return subprocess.run(cmd).returncode == 0
+    return subprocess.run(cmd, check=False).returncode == 0
 
 
 @app.command("update")
 def update_cmd(
-    platform: str = typer.Option("auto", "--platform", help="claude|codex|cursor|agents|auto"),
-    skill_only: bool = typer.Option(
-        False, "--skill-only", help="Only refresh skill copies, skip the package upgrade"
-    ),
+    platform: Platform = "auto",
+    skill_only: Annotated[bool, typer.Option("--skill-only", help="Refresh skill copies, skip the upgrade")] = False,
 ) -> None:
     """Update OKAD to the latest published version and refresh /okad skill copies."""
     from okad.install import install
@@ -253,7 +269,7 @@ def update_cmd(
         import sys
 
         okad_bin = shutil.which("okad") or sys.argv[0]
-        subprocess.run([okad_bin, "install", "--platform", platform])
+        subprocess.run([okad_bin, "install", "--platform", platform], check=False)
         console.print("[green]Updated.[/green] Run `okad version` in a new shell to confirm.")
     else:
         targets = install(platform)
@@ -265,7 +281,7 @@ def update_cmd(
 
 @app.command("render")
 def render_cmd(
-    path: Path = typer.Argument(Path("."), help="Project root containing okad-out/story.json"),
+    path: Root = Path(),
 ) -> None:
     """Re-render story.html from an existing story.json (no LLM)."""
     root = path.resolve()
@@ -284,7 +300,7 @@ def render_cmd(
 
 @app.command("open")
 def open_cmd(
-    path: Path = typer.Argument(Path("."), help="Project root containing okad-out/"),
+    path: Root = Path(),
 ) -> None:
     """Print the path to story.html (open it in a browser)."""
     html = _out_dir(path.resolve()) / "story.html"

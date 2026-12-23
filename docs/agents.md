@@ -9,10 +9,10 @@ OKAD is built to be invoked **inside** coding agents via a skill and `/okad` com
 | Platform | Paths |
 |----------|-------|
 | Claude Code | `~/.claude/skills/okad/SKILL.md`, `~/.claude/commands/okad.md`, `~/.claude/commands/okad-delete.md` |
-| Codex | `~/.codex/skills/okad/SKILL.md`, AGENTS.md snippet |
+| Codex | `~/.codex/skills/okad/SKILL.md`, `~/.codex/AGENTS.md` note |
 | Cursor | `~/.cursor/skills/okad/SKILL.md` |
-| Generic | `~/.agents/skills/okad/SKILL.md`, project `AGENTS.md` |
-| Project-local | `.claude/skills/okad/`, `.claude/commands/okad.md`, `.claude/commands/okad-delete.md` |
+| Generic | `~/.agents/skills/okad/SKILL.md` |
+| Only with `--project` | `AGENTS.md`, `.claude/skills/okad/`, `.claude/commands/okad.md`, `.claude/commands/okad-delete.md` |
 
 `/okad-delete` is agent-side only: it lists `okad-out/` contents, asks the user
 to confirm, then removes the directory. There is deliberately no CLI equivalent.

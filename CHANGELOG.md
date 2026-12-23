@@ -13,6 +13,43 @@ OKAD follows [Semantic Versioning](https://semver.org/).
 - SVG / GraphML export
 - PyPI publish (`okad`)
 
+## [0.12.0] — 2026-12-23
+
+### Added
+
+- Real dependency links in the skeleton: imports (JS/TS with aliases and workspaces, Python, Go,
+  Java, Kotlin, Rust, PHP, Ruby), HTTP calls to routes, page navigation, table reads and writes,
+  and about 35 outside services
+- Handler-level links when many routes share a file, and lookup through index files that re-export
+- `okad deps <file>`: imports, users, and how many files a change can affect
+- Routes from Django, Spring, Laravel, Go, SvelteKit, Nuxt, and CLI commands
+- Viewer: whole-system column view, search, zoom and pan, pinned selection with clickable links,
+  light and dark themes, keyboard access
+- `finalize` prints what it corrected or dropped in the draft
+
+### Changed
+
+- `skeleton.md`, the skill and query output use far fewer tokens; `query` defaults to 600
+- Skeleton ids are readable (`route:POST:/api/orders`), without hashes. Drafts written against
+  0.11 skeleton ids need a new `/okad` run
+- Large route and screen sets are grouped by path instead of cut off
+- `okad install` writes to the current folder only with `--project`
+- The viewer opens on the system, hides empty views, and dashes only mean "inferred"
+- `networkx` is no longer a dependency
+
+### Fixed
+
+- Projects inside a folder named `build`, `dist` or similar were read as empty
+- Authored nodes could be dropped from the map in favour of skeleton guesses
+- `.gitignore` was ignored, so generated code and nested checkouts were mapped
+
+### Security
+
+- The skill no longer falls back to `pip install okad`, a PyPI name this project does not own,
+  nor to `pip install -e .`, which ran the setup code of the repo being mapped
+- Symlinks are not followed, and git runs with repo-configured programs disabled
+- `story.html` has a content security policy that blocks all network access; web fonts removed
+
 ## [0.2.0] — 2026-07-20
 
 ### Added

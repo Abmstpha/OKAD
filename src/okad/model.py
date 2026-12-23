@@ -9,7 +9,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Literal
 
-
 LayerId = Literal["experience", "interface", "application", "data", "infra"]
 NodeKind = Literal[
     "journey",

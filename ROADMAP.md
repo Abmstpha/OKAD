@@ -2,7 +2,7 @@
 
 OKAD is young on purpose. The north star stays fixed: **a stranger can understand your system from `story.html`.**
 
-## Now (0.1.x)
+## Now
 
 - [x] Skeleton + story finalize pipeline
 - [x] Layered HTML viz + CLI query/path/explain
@@ -12,8 +12,8 @@ OKAD is young on purpose. The north star stays fixed: **a stranger can understan
 
 ## Next
 
-- [ ] Publish to PyPI so `pip install okad` / `uv tool install okad` Just Works™
-- [ ] Deeper extractors without raising node count (aggregate smarter)
+- [ ] Publish to PyPI (reserve the `okad` name first)
+- [x] Deeper extractors without raising node count (aggregate smarter)
 - [ ] `okad watch` — refresh skeleton on file change
 - [ ] Export: SVG for docs, Mermaid for PRs
 - [ ] Diff two story maps across git commits (“what flow changed?”)

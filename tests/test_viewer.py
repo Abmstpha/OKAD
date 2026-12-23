@@ -119,7 +119,7 @@ def test_rendered_html_is_self_contained_and_has_views(tmp_path: Path) -> None:
     ):
         assert marker in html, f"missing marker: {marker}"
     # No graph-library CDNs — the engine must stay zero-dependency
-    for banned in ("cytoscape", "mermaid", "dagre", "d3js", "unpkg.com", "jsdelivr"):
+    for banned in ("cytoscape", "mermaid", "dagre", "d3js", "unpkg.com", "jsdelivr", "googleapis"):
         assert banned not in html.lower(), f"unexpected dependency: {banned}"
 
 
@@ -151,6 +151,39 @@ def test_views_render_nodes_in_dom(tmp_path: Path, view: str, expect: str) -> No
     ).stdout
     assert 'class="gnode' in dom, f"{view}: no graph nodes rendered"
     assert expect in dom, f"{view}: expected {expect!r} in DOM"
+
+
+@pytest.mark.skipif(_chrome() is None, reason="no headless Chrome available")
+def test_search_select_and_close_work_without_errors(tmp_path: Path) -> None:
+    """Drive the page like a person: search, open a part, follow a link, close."""
+    out, html = _render(tmp_path)
+    steps = """
+    const log = [];
+    addEventListener('error', e => log.push('ERROR ' + e.message));
+    addEventListener('securitypolicyviolation', e => log.push('BLOCKED ' + e.blockedURI));
+    search.value = 'items store'; search.dispatchEvent(new Event('input'));
+    log.push('found ' + results.querySelectorAll('[data-open]').length);
+    results.querySelector('[data-open]').click();
+    log.push('open ' + document.getElementById('ins-title').textContent);
+    inspector.querySelector('[data-open]').click();
+    log.push('open ' + document.getElementById('ins-title').textContent);
+    log.push('lit ' + board.querySelectorAll('.gnode.on').length);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+    log.push('closed ' + !inspector.classList.contains('open') + ' ' + board.querySelectorAll('.gnode.on').length);
+    document.querySelectorAll('.tab').forEach(t => { t.click(); log.push(t.dataset.view + ' ' + board.querySelectorAll('.gnode').length); });
+    document.body.dataset.log = log.join('|');
+    """
+    out.write_text(html.replace("render();\n</script>", f"render();\n{steps}</script>"), encoding="utf-8")
+    dom = subprocess.run(
+        [_chrome(), "--headless", "--disable-gpu", "--dump-dom", "--virtual-time-budget=3000", f"file://{out}"],
+        capture_output=True, text=True, timeout=60, check=False,
+    ).stdout
+    log = re.search(r'data-log="([^"]*)"', dom)
+    assert log, "the script stopped before the end"
+    assert log[1].split("|") == [
+        "found 1", "open Items store", "open Catalog", "lit 3", "closed true 0",
+        "architecture 4", "journeys 3", "requests 3", "data 4", "agents 2",
+    ]
 
 
 def test_merge_coerces_bad_layer_and_kind() -> None:

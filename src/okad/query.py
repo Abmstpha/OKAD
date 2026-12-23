@@ -1,215 +1,183 @@
-"""Query helpers over an OKAD story graph."""
+"""Answer questions from a story graph in as few tokens as possible."""
 
 from __future__ import annotations
 
+import json
 import re
+from collections import defaultdict, deque
+from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
 
-import networkx as nx
+from okad.deps import reach, reverse
+from okad.model import Edge, Node, StoryGraph
 
-from okad.merge import load_story
-from okad.model import StoryGraph
-
-
-def load_graph(path: Path | None = None) -> StoryGraph:
-    path = path or Path("okad-out/story.json")
-    if not path.exists():
-        raise FileNotFoundError(f"No story graph at {path}. Run /okad first.")
-    return load_story(path)
+_STOP = set(["a", "an", "and", "are", "do", "does", "for", "from", "how", "in", "into", "is", "it", "of", "on", "or", "the", "this", "to", "what", "when", "where", "which", "who", "why", "with", "work", "works"])
 
 
-def to_nx(graph: StoryGraph) -> nx.DiGraph:
-    G = nx.DiGraph()
-    for n in graph.nodes:
-        G.add_node(n.id, **n.to_dict())
+def query(question: str, graph: StoryGraph, budget: int = 600) -> str:
+    """Best matching stories and nodes with their direct links, cut to `budget` tokens."""
+    words = _words(question)
+    names = _names(graph)
+    lines: list[str] = []
+
+    stories = [(_score(words, name, text), line) for name, text, line in _stories(graph, names)]
+    lines += [line for score, line in sorted(stories, key=lambda s: -s[0])[:3] if score]
+
+    scored = [(_score(words, n.label, f"{n.id} {n.summary} {n.source or ''}"), n) for n in graph.nodes if n.kind != "layer"]
+    top = [n for score, n in sorted(scored, key=lambda s: (-s[0], s[1].id))[:5] if score]
+    links = _links(graph)
+    lines += [_describe(n, links, names) for n in top]
+    if not lines:
+        return "No match in the map. Try `okad deps <file>` or other words."
+    return _trim(lines, budget)
+
+
+def path_between(a: str, b: str, graph: StoryGraph) -> str:
+    """Shortest chain of links from one node to another."""
+    source, target = _resolve(graph, a), _resolve(graph, b)
+    if source is None or target is None:
+        return f"Not in the map: {a if source is None else b}"
+    links = _links(graph)
+    for forward_only in (True, False):
+        came: dict[str, tuple[str, str]] = {}
+        queue = deque([source.id])
+        while queue and target.id not in came:
+            here = queue.popleft()
+            for other, kind, forward in links[here]:
+                if other != source.id and other not in came and (forward or not forward_only):
+                    came[other] = (here, f"-{kind}->" if forward else f"<-{kind}-")
+                    queue.append(other)
+        if target.id in came or source.id == target.id:
+            names, parts, here = _names(graph), [], target.id
+            while here != source.id:
+                previous, arrow = came[here]
+                parts += [names[here], arrow]
+                here = previous
+            return " ".join(reversed([*parts, names[source.id]]))
+    return f"No path between {source.label} and {target.label}."
+
+
+def explain(name: str, graph: StoryGraph) -> str:
+    """One node or story, with everything it touches."""
+    names = _names(graph)
+    if node := _resolve(graph, name):
+        inside = [j.name for j in graph.journeys if any(s.node_id == node.id for s in j.steps)]
+        text = _describe(node, _links(graph), names, limit=20)
+        return text + (f"\n  in journeys: {', '.join(inside)}" if inside else "")
+    for title, _, line in _stories(graph, names):
+        if name.lower() in title.lower():
+            return line
+    return f"Nothing named like {name!r} in the map."
+
+
+def file_deps(target: str, deps_path: Path) -> str:
+    """What a file imports, what imports it, and how far a change to it reaches."""
+    imports: dict[str, list[str]] = json.loads(deps_path.read_text(encoding="utf-8"))
+    users = reverse(imports)
+    known = sorted({*imports, *users})
+    wanted = target.removeprefix("./")
+    hits = [wanted] if wanted in known else [f for f in known if wanted.lower() in f.lower()]
+    if len(hits) != 1:
+        return "\n".join([f"{len(hits)} files match {target!r}" + (":" if hits else "."), *hits[:15]])
+    file = hits[0]
+    affected = reach(file, users)
+    lines = [file]
+    for title, files in (("imports", imports.get(file, [])), ("used by", sorted(users.get(file, ())))):
+        lines.append(f"{title} ({len(files)}): " + ", ".join(files[:25]) + (" …" if len(files) > 25 else ""))
+    lines.append(f"a change here can affect {len(affected)} files")
+    return "\n".join(lines)
+
+
+def _names(graph: StoryGraph) -> dict[str, str]:
+    return defaultdict(str, {n.id: n.label for n in graph.nodes})
+
+
+def _links(graph: StoryGraph) -> dict[str, list[tuple[str, str, bool]]]:
+    """node id -> [(other id, kind, is outgoing)], including the steps of authored stories."""
+    ids = {n.id for n in graph.nodes}
+    pairs: dict[tuple[str, str], str] = {}
+    e: Edge
     for e in graph.edges:
-        G.add_edge(e.source, e.target, **e.to_dict())
-    # Journey / request / data soft edges for traversal
+        if e.kind != "contains":
+            pairs.setdefault((e.source, e.target), e.kind)
+    chains = [[s.node_id for s in j.steps] for j in graph.journeys]
+    chains += [r.steps for r in graph.requests]
+    chains += [[d.origin, *d.through, d.destination] for d in graph.data_flows]
+    for chain in chains:
+        for a, b in pairwise(chain):
+            if a != b and (b, a) not in pairs:
+                pairs.setdefault((a, b), "then")
+    links: dict[str, list[tuple[str, str, bool]]] = defaultdict(list)
+    for (a, b), kind in pairs.items():
+        if a in ids and b in ids:
+            links[a].append((b, kind, True))
+            links[b].append((a, kind, False))
+    return links
+
+
+def _stories(graph: StoryGraph, names: dict[str, str]) -> Iterator[tuple[str, str, str]]:
+    """(title, searchable text, one-line rendering) for journeys, requests, flows and agents."""
+
+    def chain(ids: list[str]) -> str:
+        return " > ".join(names[i] or i for i in ids)
+
     for j in graph.journeys:
-        ids = [s.node_id for s in j.steps]
-        for a, b in zip(ids, ids[1:]):
-            if a in G and b in G:
-                G.add_edge(a, b, kind="navigates", label=j.name)
+        steps = chain([s.node_id for s in j.steps])
+        yield j.name, f"{j.summary} {steps}", f"journey {j.name}: {j.summary} | {steps}"
     for r in graph.requests:
-        for a, b in zip(r.steps, r.steps[1:]):
-            if a in G and b in G:
-                G.add_edge(a, b, kind="calls", label=r.name)
+        steps = chain(r.steps)
+        yield r.name, f"{r.route} {r.summary} {steps}", f"request {r.method} {r.route} ({r.name}): {r.summary} | {steps}"
     for d in graph.data_flows:
-        chain = [d.origin, *d.through, d.destination]
-        chain = [c for c in chain if c]
-        for a, b in zip(chain, chain[1:]):
-            if a in G and b in G:
-                G.add_edge(a, b, kind="transforms", label=d.name)
-    return G
+        steps = chain([x for x in (d.origin, *d.through, d.destination) if x])
+        yield d.name, f"{d.summary} {steps}", f"data {d.name}: {d.summary} | {steps}"
+    for a in graph.agents:
+        tools = ", ".join(t.name for t in a.tools)
+        text = f"{a.role} {a.summary} {tools}"
+        yield a.name, text, f"agent {a.name}: {a.summary or a.role}" + (f" | tools: {tools}" if tools else "")
 
 
-def query(question: str, graph: StoryGraph | None = None, budget: int = 1800) -> str:
-    graph = graph or load_graph()
-    G = to_nx(graph)
-    tokens = _tokens(question)
-    scored: list[tuple[int, str]] = []
-    for nid, data in G.nodes(data=True):
-        blob = " ".join(
-            str(data.get(k, "")) for k in ("label", "summary", "kind", "layer", "source", "id")
-        ).lower()
-        score = sum(1 for t in tokens if t in blob)
-        if score:
-            scored.append((score, nid))
-    scored.sort(reverse=True)
-    seeds = [nid for _, nid in scored[:5]]
-    if not seeds:
-        # fall back to journeys matching words
-        for j in graph.journeys:
-            if any(t in j.name.lower() or t in j.summary.lower() for t in tokens):
-                seeds.extend(s.node_id for s in j.steps[:3])
-        seeds = seeds[:5]
-
-    lines = ["# OKAD query", f"Q: {question}", ""]
-    if graph.journeys:
-        hits = [
-            j
-            for j in graph.journeys
-            if any(t in (j.name + " " + j.summary).lower() for t in tokens) or not tokens
-        ][:3]
-        if hits:
-            lines.append("## Matching journeys")
-            for j in hits:
-                chain = " → ".join(s.node_id for s in j.steps)
-                lines.append(f"- **{j.name}**: {j.summary} `{chain}`")
-            lines.append("")
-
-    if graph.requests:
-        hits = [
-            r
-            for r in graph.requests
-            if any(t in (r.name + " " + r.route + " " + r.summary).lower() for t in tokens)
-        ][:5]
-        if hits:
-            lines.append("## Matching request paths")
-            for r in hits:
-                chain = " → ".join(r.steps)
-                lines.append(f"- **{r.method} {r.route}** ({r.name}): {r.summary} `{chain}`")
-            lines.append("")
-
-    if not seeds:
-        lines.append("No strong node matches. Try `okad explain` on a layer or journey name.")
-        return _trim("\n".join(lines), budget)
-
-    lines.append("## Neighborhood")
-    seen: set[str] = set()
-    for seed in seeds:
-        data = G.nodes[seed]
-        lines.append(f"### {data.get('label', seed)} (`{seed}`)")
-        lines.append(f"- layer: {data.get('layer')} · kind: {data.get('kind')}")
-        if data.get("summary"):
-            lines.append(f"- {data['summary']}")
-        if data.get("source"):
-            lines.append(f"- source: `{data['source']}`")
-        for _, tgt, edata in G.out_edges(seed, data=True):
-            key = f"{seed}->{tgt}"
-            if key in seen:
-                continue
-            seen.add(key)
-            tlabel = G.nodes[tgt].get("label", tgt)
-            lines.append(f"- → {tlabel} [{edata.get('kind', 'rel')}]")
-        for src, _, edata in G.in_edges(seed, data=True):
-            key = f"{src}->{seed}"
-            if key in seen:
-                continue
-            seen.add(key)
-            slabel = G.nodes[src].get("label", src)
-            lines.append(f"- ← {slabel} [{edata.get('kind', 'rel')}]")
-        lines.append("")
-
-    return _trim("\n".join(lines), budget)
+def _describe(n: Node, links: dict[str, list[tuple[str, str, bool]]], names: dict[str, str], limit: int = 8) -> str:
+    source = f" @{n.source}" if n.source else ""
+    lines = [f"{n.label} ({n.kind}){source}" + (f": {n.summary}" if n.summary else "")]
+    for title, outgoing in (("to", True), ("from", False)):
+        found = [f"{names[other]} ({kind})" for other, kind, forward in links[n.id] if forward == outgoing]
+        if found:
+            more = f" +{len(found) - limit}" if len(found) > limit else ""
+            lines.append(f"  {title}: {', '.join(found[:limit])}{more}")
+    return "\n".join(lines)
 
 
-def path_between(a: str, b: str, graph: StoryGraph | None = None) -> str:
-    graph = graph or load_graph()
-    G = to_nx(graph)
-    src = _resolve(G, a)
-    dst = _resolve(G, b)
-    if not src or not dst:
-        return f"Could not resolve endpoints: {a!r} → {b!r}"
-    try:
-        nodes = nx.shortest_path(G, src, dst)
-    except (nx.NetworkXNoPath, nx.NodeNotFound):
-        try:
-            nodes = nx.shortest_path(G.to_undirected(), src, dst)
-        except (nx.NetworkXNoPath, nx.NodeNotFound):
-            return f"No path between {a} and {b}."
-    parts = []
-    for nid in nodes:
-        n = G.nodes[nid]
-        parts.append(f"{n.get('label', nid)} [{n.get('layer')}/{n.get('kind')}]")
-    return " → ".join(parts)
+def _resolve(graph: StoryGraph, needle: str) -> Node | None:
+    low = needle.lower()
+    nodes = [n for n in graph.nodes if n.kind != "layer"]
+    tests = (
+        lambda n: needle == n.id,
+        lambda n: low == n.label.lower(),
+        lambda n: low in n.label.lower(),
+        lambda n: low in n.id.lower(),
+    )
+    return next((n for test in tests for n in nodes if test(n)), None)
 
 
-def explain(name: str, graph: StoryGraph | None = None) -> str:
-    graph = graph or load_graph()
-    G = to_nx(graph)
-    nid = _resolve(G, name)
-    if not nid:
-        # try journeys
-        for j in graph.journeys:
-            if name.lower() in j.name.lower():
-                steps = " → ".join(s.node_id for s in j.steps)
-                return f"# {j.name}\n{j.summary}\n\nSteps: `{steps}`\n"
-        return f"Nothing named like {name!r} in the story map."
-    n = G.nodes[nid]
-    lines = [
-        f"# {n.get('label', nid)}",
-        n.get("summary") or "",
-        "",
-        f"- id: `{nid}`",
-        f"- kind: {n.get('kind')} · layer: {n.get('layer')}",
-    ]
-    if n.get("source"):
-        lines.append(f"- source: `{n['source']}`")
-    outs = list(G.out_edges(nid, data=True))[:12]
-    inns = list(G.in_edges(nid, data=True))[:12]
-    if outs:
-        lines.append("\n## Out")
-        for _, t, e in outs:
-            lines.append(f"- → {G.nodes[t].get('label', t)} ({e.get('kind')})")
-    if inns:
-        lines.append("\n## In")
-        for s, _, e in inns:
-            lines.append(f"- ← {G.nodes[s].get('label', s)} ({e.get('kind')})")
-    # related journeys
-    related = [
-        j.name
-        for j in graph.journeys
-        if any(s.node_id == nid for s in j.steps)
-    ]
-    if related:
-        lines.append("\n## Journeys")
-        for name_ in related:
-            lines.append(f"- {name_}")
-    return "\n".join(lines).rstrip() + "\n"
+def _words(text: str) -> set[str]:
+    spaced = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)
+    found = {w for w in re.findall(r"[^\W_]+", spaced.lower()) if w not in _STOP and len(w) > 1}
+    return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in found}
 
 
-def _resolve(G: nx.DiGraph, needle: str) -> str | None:
-    needle_l = needle.lower()
-    if needle in G:
-        return needle
-    for nid, data in G.nodes(data=True):
-        if data.get("label", "").lower() == needle_l:
-            return nid
-    for nid, data in G.nodes(data=True):
-        if needle_l in data.get("label", "").lower() or needle_l in nid.lower():
-            return nid
-    return None
+def _score(words: set[str], title: str, text: str) -> int:
+    return 3 * len(words & _words(title)) + len(words & _words(text))
 
 
-def _tokens(q: str) -> list[str]:
-    stop = {"the", "a", "an", "of", "to", "and", "or", "how", "what", "where", "does", "is", "in"}
-    return [t for t in re.findall(r"[a-z0-9_/-]+", q.lower()) if t not in stop and len(t) > 1]
-
-
-def _trim(text: str, budget: int) -> str:
-    # rough token budget ~ chars/4
-    max_chars = budget * 4
-    if len(text) <= max_chars:
-        return text
-    return text[: max_chars - 20] + "\n\n…truncated\n"
+def _trim(lines: list[str], budget: int) -> str:
+    """Keep whole entries while they fit; about four characters make a token."""
+    kept: list[str] = []
+    room = budget * 4
+    for line in lines:
+        if kept and len(line) > room:
+            kept.append(f"… {len(lines) - len(kept)} more, raise --budget to see them")
+            break
+        kept.append(line)
+        room -= len(line)
+    return "\n".join(kept)

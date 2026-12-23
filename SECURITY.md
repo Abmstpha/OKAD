@@ -4,7 +4,7 @@
 
 | Version | Supported |
 |---------|-----------|
-| 0.1.x   | ✅ |
+| Latest release | ✅ |
 
 ## What counts as a vulnerability
 

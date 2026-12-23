@@ -19,7 +19,8 @@ def skill_source() -> Path:
     raise FileNotFoundError("Could not locate skill/SKILL.md")
 
 
-def install(platform: str = "auto") -> list[Path]:
+def install(platform: str = "auto", *, project: bool = False) -> list[Path]:
+    """Write the skill into the user's agent folders, and into this folder only when asked."""
     src = skill_source()
     home = Path.home()
     written: list[Path] = []
@@ -37,8 +38,7 @@ def install(platform: str = "auto") -> list[Path]:
     if p in ("auto", "cursor"):
         targets.append(home / ".cursor" / "skills" / "okad" / "SKILL.md")
 
-    # Also drop a project-local copy when cwd looks like a project
-    if p == "auto":
+    if project:
         local = Path.cwd() / ".claude" / "skills" / "okad" / "SKILL.md"
         targets.append(local)
         targets.append(Path.cwd() / ".claude" / "commands" / "okad.md")
@@ -77,7 +77,7 @@ def install(platform: str = "auto") -> list[Path]:
 
     # AGENTS.md snippet for Codex / OpenCode style hosts
     if p in ("auto", "codex", "agents"):
-        for agents in (Path.cwd() / "AGENTS.md", home / ".codex" / "AGENTS.md"):
+        for agents in (home / ".codex" / "AGENTS.md", *([Path.cwd() / "AGENTS.md"] if project else [])):
             _ensure_agents_snippet(agents)
             if agents.exists():
                 written.append(agents)
@@ -93,7 +93,7 @@ When the user runs `/okad` or asks for a system / architecture / data-flow / req
 follow the OKAD skill (`okad` skill / `skill/SKILL.md`). Prefer `okad query`, `okad path`,
 and `okad explain` over grepping the whole repo once `okad-out/story.json` exists.
 
-Install: `pip install okad && okad install`
+Install: https://github.com/Abmstpha/OKAD#download--install
 """
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():

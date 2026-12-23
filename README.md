@@ -11,9 +11,13 @@
 
 **Story-driven architecture maps for any codebase.**
 
-OKAD turns a repo into a readable map of **user journeys**, **request paths**, and **data flows** — layered trees and graphs a stranger can understand.
+OKAD turns a repo into a readable map of **user journeys**, **request paths**, **data flows** and **dependencies** that a stranger can understand.
 
-It works with **Claude Code**, **OpenAI Codex**, **Cursor**, and any agent that can run a skill / slash command. The CLI does the structure; your LLM session writes the story.
+It works with **Claude Code**, **OpenAI Codex**, **Cursor**, and any agent that can run a skill / slash command. The CLI finds the structure without a model; your LLM session writes the story.
+
+- **Real links.** Screens to the API routes they call, routes to modules, modules to the tables they read or write and the outside services they use.
+- **Few tokens.** A 1,000-file app becomes a brief of about 1,100 tokens. Answers from the map are capped at 600.
+- **Safe on code you do not trust.** Scanned code is only read, never run. The map page cannot load or send anything.
 
 > Open `okad-out/story.html` after a run. If someone cannot understand the system from that page, the map failed — not the reader.
 
@@ -62,7 +66,7 @@ git clone https://github.com/Abmstpha/OKAD.git
 cd OKAD
 uv venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 uv pip install -e .
-okad version   # → 0.1.0
+okad version
 okad install
 ```
 
@@ -71,6 +75,7 @@ Re-wire the skill only:
 ```bash
 okad install
 okad install --platform cursor    # or: claude | codex | agents
+okad install --project            # also add the skill and an AGENTS.md note to this folder
 ```
 
 More detail: [docs/getting-started.md](docs/getting-started.md) · [docs/agents.md](docs/agents.md)
@@ -138,7 +143,7 @@ xdg-open okad-out/story.html    # Linux
 start okad-out/story.html       # Windows
 ```
 
-In the browser you get five graph views: **Agents & tools · Architecture · Journeys · Requests · Data flow** — all rendered by a deterministic zero-library engine (HTML cards + orthogonal SVG edges). Architecture defaults to a journey-scoped subgraph; every view is deep-linkable (`story.html#architecture/j-checkout`).
+The page opens on the whole system, one column per layer. Click a part to see what it uses and what uses it, press `/` to search, and switch to **Journeys**, **Requests**, **Data flow** or **Agents** for one story at a time. It follows your light or dark setting, works offline, and every view has its own link (`story.html#journeys/j-checkout`).
 
 ### Ask the map questions (no rebuild)
 
@@ -156,6 +161,7 @@ Or in a normal terminal:
 okad query "How does checkout work?"
 okad path "Checkout" "Order store"
 okad explain "Auth gate"
+okad deps src/lib/auth.ts       # what uses this file, and how far a change reaches
 ```
 
 ---
@@ -177,7 +183,7 @@ See [examples/](examples/) for the mini shop and a standalone [sample-story.json
 
 ## Run without an LLM (skeleton only)
 
-Useful for a quick structural preview — no journeys yet:
+Shows every part and link found in the code, without journeys:
 
 ```bash
 cd /path/to/your-project
@@ -196,7 +202,8 @@ For the full story map, use `/okad` inside Claude Code / Codex / Cursor.
 | `story.html` | Interactive map — open this |
 | `STORY_REPORT.md` | Plain-language writeup |
 | `story.json` | Queryable story graph |
-| `skeleton.md` | Structural seeds the model used |
+| `skeleton.md` | The compact brief the model reads |
+| `deps.json` | File-level imports, used by `okad deps` |
 
 ---
 
@@ -227,7 +234,8 @@ okad build [path]                  # skeleton map without LLM story
 okad query "How does checkout work?"
 okad path "Checkout" "Order store"
 okad explain "Auth gate"
-okad install [--platform claude|codex|cursor|agents|auto]
+okad deps path/to/file              # imports, users, and reach of a change
+okad install [--platform claude|codex|cursor|agents|auto] [--project]
 okad update [--skill-only]         # self-update to latest published + refresh skills
 okad render [path]                 # re-render story.html from story.json (no LLM)
 okad open [path]                   # print story.html path
@@ -239,8 +247,8 @@ Inside the LLM app there is also `/okad-delete` — deletes the current project'
 
 ### How the pipeline works
 
-1. **Detect** source files (skips `node_modules`, secrets, etc.).
-2. **Skeleton** extracts architecture-significant signals only — capped per layer.
+1. **Detect** source files, respecting `.gitignore` and skipping secrets and symlinks.
+2. **Skeleton** follows imports, HTTP calls, SQL and SDK usage, then keeps the most connected parts of each layer.
 3. **Story pass** (your LLM via `/okad`) authors journeys, request sequences, and data pipelines with human labels.
 4. **Finalize** merges, enforces an elegance cap (~60 nodes), and renders the viz.
 

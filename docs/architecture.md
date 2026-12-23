@@ -5,7 +5,8 @@ OKAD/
 ├── src/okad/           # installable package
 │   ├── cli.py          # typer entrypoints
 │   ├── detect.py       # corpus scan
-│   ├── extract.py      # structural skeleton
+│   ├── deps.py         # per-file facts: imports, routes, calls, tables, services
+│   ├── extract.py      # picks nodes, joins facts into links, writes the brief
 │   ├── merge.py        # draft → StoryGraph + caps
 │   ├── model.py        # dataclasses
 │   ├── query.py        # query / path / explain
@@ -25,7 +26,7 @@ OKAD/
 ```text
 okad skeleton
     detect.json
-    skeleton.json / skeleton.md
+    skeleton.json / skeleton.md / deps.json ──► deps
          │
          │  (agent writes)
          ▼
@@ -44,7 +45,6 @@ okad finalize
 |---------|-----|
 | `typer` | CLI |
 | `rich` | terminal output |
-| `networkx` | path / neighborhood queries |
 
 No React build step. Viz is one HTML file with inline SVG/JS so `story.html` is emailable and openable offline.
 
@@ -54,4 +54,5 @@ No React build step. Viz is one HTML file with inline SVG/JS so `story.html` is 
 pytest -q
 ```
 
-Smoke tests cover detect → skeleton → merge → HTML render on a tiny FastAPI-ish fixture.
+`test_mapping.py` checks links on small apps in several languages, `test_safety.py` covers untrusted repos,
+and `test_viewer.py` drives the page in headless Chrome when it is installed.

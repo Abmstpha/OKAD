@@ -3,456 +3,259 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>OKAD — __SYSTEM_NAME__</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet" />
+<!-- The map must never load or send anything, whatever text the scanned repo contained. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'" />
+<title>__SYSTEM_NAME__ | OKAD map</title>
 <style>
+  /* Ink and indigo come from the OKAD logo; the other hues only ever mean a layer or a link kind. */
   :root {
-    --bg: #070a09;
-    --bg-elev: #0e1411;
-    --bg-card: #141c18;
-    --bg-card-2: #1a2420;
-    --ink: #f2f6f3;
-    --muted: #8d9b92;
-    --line: #27322c;
-    --line-strong: #3a4840;
-    --accent: #3dba8a;
-    --accent-dim: color-mix(in srgb, var(--accent) 18%, transparent);
-    --warn: #e2b15c;
-    --danger: #e87a6b;
-    --violet: #b89cff;
-    --sky: #7ec8ff;
-    --orange: #ff9f6b;
-    --font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
-    --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-    --experience: #7ec8ff;
-    --interface: #3dba8a;
-    --application: #e2b15c;
-    --data: #e87a6b;
-    --infra: #b89cff;
-    --radius: 10px;
+    color-scheme: light dark;
+    --bg: light-dark(#ffffff, #050d1f);
+    --panel: light-dark(#f4f6fc, #0a152c);
+    --card: light-dark(#ffffff, #101d39);
+    --ink: light-dark(#020f26, #edf1fc);
+    --muted: light-dark(#55617d, #9aa8c9);
+    --line: light-dark(#dbe1f0, #1d2c4e);
+    --line-strong: light-dark(#a9b4d0, #3b4e7c);
+    --accent: light-dark(#4b47ff, #8b88ff);
+    --on-accent: light-dark(#ffffff, #050d1f);
+    --experience: light-dark(#0a78c2, #5cb8f5);
+    --interface: light-dark(#0b8a6f, #3fd0ae);
+    --application: light-dark(#b06a00, #f0b14a);
+    --data: light-dark(#c02f74, #f47fb2);
+    --infra: light-dark(#5e6b8c, #a5b3d6);
+    --violet: var(--accent);
+    --orange: var(--application);
+    --warn: var(--application);
+    --sky: var(--experience);
+    --font: "Avenir Next", Avenir, "Century Gothic", "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--font-body); }
+  html, body { margin: 0; height: 100%; }
   body {
-    background:
-      radial-gradient(1000px 520px at 0% -10%, #10261c 0%, transparent 55%),
-      radial-gradient(800px 420px at 100% 0%, #16122a 0%, transparent 48%),
-      var(--bg);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--bg); color: var(--ink);
+    font: 500 14px/1.45 var(--font);
   }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
   header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.3rem 1rem;
-    align-items: center;
-    padding: 0.4rem 0.9rem;
+    display: flex; align-items: center; gap: 0.5rem 1.4rem; flex-wrap: wrap;
+    padding: 0 1rem; min-height: 52px;
     border-bottom: 1px solid var(--line);
-    background: color-mix(in srgb, var(--bg) 86%, transparent);
-    backdrop-filter: blur(12px);
-    z-index: 6;
-    flex: 0 0 auto;
   }
-  .brand-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 0.65rem; }
-  .brand {
-    font-family: var(--font-display);
-    font-size: 1.15rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    margin: 0;
-    line-height: 1;
-  }
-  .brand span { color: var(--accent); }
-  .chips { display: flex; flex-wrap: wrap; gap: 0.28rem; }
-  .chip {
-    font-family: var(--font-mono);
-    font-size: 0.64rem;
-    color: var(--muted);
-    border: 1px solid var(--line);
-    padding: 0.14rem 0.4rem;
-    border-radius: 999px;
-  }
-  .chip.accent { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-  .tagline {
-    color: var(--muted);
-    margin: 0.15rem 0 0;
-    max-width: 100ch;
-    font-size: 0.7rem;
-    line-height: 1.35;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .tabs { display: flex; gap: 0.28rem; flex-wrap: wrap; justify-content: flex-end; }
+  .brand { display: flex; align-items: center; gap: 0.55rem; margin: 0; font-size: 1.05rem; font-weight: 700; }
+  .brand svg { width: 28px; height: 26px; flex: none; }
+  .tabs { display: flex; align-self: stretch; gap: 1.1rem; flex: 1; }
   .tab {
-    background: transparent;
-    color: var(--muted);
-    border: 1px solid var(--line);
-    padding: 0.28rem 0.55rem;
-    font: inherit;
-    font-size: 0.74rem;
-    cursor: pointer;
-    border-radius: 6px;
-    transition: border-color .15s, background .15s, color .15s;
+    border: 0; background: none; padding: 0; min-height: 44px;
+    color: var(--muted); font-weight: 600;
+    border-bottom: 3px solid transparent; border-top: 3px solid transparent;
   }
-  .tab:hover { border-color: var(--line-strong); color: var(--ink); }
-  .tab[aria-selected="true"] {
-    color: var(--bg);
-    background: var(--accent);
-    border-color: var(--accent);
+  .tab:hover { color: var(--ink); }
+  .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .tab[hidden] { display: none; }
+  .tools-row { display: flex; gap: 0.4rem; align-items: center; position: relative; }
+  .btn {
+    min-width: 32px; height: 32px; padding: 0 0.6rem;
+    border: 1px solid var(--line); border-radius: 6px; background: var(--bg);
   }
-  .toolbtn {
-    background: var(--bg-elev);
-    color: var(--ink);
-    border: 1px solid var(--line);
-    padding: 0.28rem 0.55rem;
-    font: inherit;
-    font-size: 0.72rem;
-    cursor: pointer;
-    border-radius: 6px;
+  .btn:hover { border-color: var(--line-strong); }
+  #search { width: 210px; height: 32px; padding: 0 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  #search::placeholder { color: var(--muted); }
+  #results {
+    position: absolute; top: 38px; left: 0; width: 340px; max-height: 60vh; overflow: auto; z-index: 20;
+    border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); padding: 4px;
   }
-  .toolbtn:hover { border-color: var(--accent); }
-  main {
-    display: grid;
-    grid-template-columns: minmax(138px, 172px) 1fr;
-    flex: 1;
-    min-height: 0;
-  }
-  main.nosides { grid-template-columns: 1fr; }
+  #results:empty { display: none; }
+
+  main { display: grid; grid-template-columns: 232px minmax(0, 1fr); flex: 1; min-height: 0; }
+  main.nosides { grid-template-columns: minmax(0, 1fr); }
   main.nosides aside { display: none; }
-  aside {
-    border-right: 1px solid var(--line);
-    padding: 0.45rem;
-    overflow: auto;
-    background: color-mix(in srgb, var(--bg-elev) 92%, transparent);
-  }
-  aside h2 {
-    font-size: 0.6rem;
-    text-transform: uppercase;
-    letter-spacing: 0.16em;
-    color: var(--muted);
-    margin: 0 0 0.45rem;
-  }
-  .list { display: flex; flex-direction: column; gap: 0.3rem; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 0.9rem 0.6rem; overflow: auto; }
+  aside h2 { margin: 0 0.5rem 0.5rem; font-size: 0.86rem; color: var(--muted); font-weight: 600; }
   .item {
-    text-align: left;
-    width: 100%;
-    background: transparent;
-    border: 1px solid transparent;
-    color: var(--ink);
-    padding: 0.4rem 0.5rem;
-    cursor: pointer;
-    font: inherit;
-    border-radius: 8px;
-    transition: background .12s, border-color .12s;
+    display: block; width: 100%; text-align: left;
+    border: 0; border-radius: 6px; background: none; padding: 0.45rem 0.5rem;
   }
-  .item:hover { border-color: var(--line); background: var(--bg-card); }
-  .item.active {
-    border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-    background: color-mix(in srgb, var(--accent) 8%, var(--bg-card));
-  }
-  .item strong { display: block; font-size: 0.78rem; font-weight: 600; line-height: 1.25; }
+  .item:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+  .item.active { background: var(--accent); color: var(--on-accent); }
+  .item strong { display: block; font-weight: 600; line-height: 1.3; }
   .item small {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    color: var(--muted); margin-top: 0.14rem; font-size: 0.64rem; line-height: 1.3;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    color: var(--muted); font-size: 0.8rem; line-height: 1.35; margin-top: 0.1rem;
   }
-  .stage {
-    position: relative;
-    min-height: 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
+  .item.active small { color: inherit; opacity: 0.85; }
+
+  .stage { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .stage-head { padding: 0.8rem 1.2rem 0.6rem; }
+  .stage-head h2 { margin: 0; font-size: 1.3rem; font-weight: 700; line-height: 1.2; text-wrap: balance; }
+  .stage-head p { white-space: pre-line; margin: 0.2rem 0 0; max-width: 78ch; color: var(--muted); max-height: 4.4em; overflow: auto; }
+  #board { flex: 1; min-height: 0; overflow: auto; padding: 0.4rem 1.2rem 1.2rem; cursor: grab; }
+  #board.dragging { cursor: grabbing; user-select: none; }
+  .stage-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+    border-top: 1px solid var(--line); padding: 0.4rem 1.2rem; min-height: 44px;
   }
-  .stage-head {
-    flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.2rem 0.9rem;
-    padding: 0.3rem 0.9rem;
-    border-bottom: 1px solid var(--line);
-    min-width: 0;
-  }
-  .stage-head h2 {
-    margin: 0;
-    font-family: var(--font-display);
-    font-weight: 500;
-    font-size: 0.95rem;
-    line-height: 1.25;
-    white-space: nowrap;
-  }
-  .stage-head p {
-    margin: 0;
-    flex: 1 1 24ch;
-    min-width: 0;
-    color: var(--muted);
-    font-size: 0.68rem;
-    line-height: 1.3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  #board {
-    width: 100%;
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    padding: 0.8rem 1rem 2rem;
-    background:
-      linear-gradient(to right, color-mix(in srgb, var(--line) 28%, transparent) 1px, transparent 1px) 0 0 / 56px 56px,
-      linear-gradient(to bottom, color-mix(in srgb, var(--line) 28%, transparent) 1px, transparent 1px) 0 0 / 56px 56px;
-  }
-  .empty { padding: 2rem; color: var(--muted); }
+  .zoom { display: flex; gap: 0.3rem; flex: none; }
+  .empty { padding: 1.5rem 0.5rem; color: var(--muted); max-width: 60ch; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; color: var(--muted); font-size: 0.8rem; }
+  .legend i { display: inline-block; width: 18px; height: 0; border-top: 3px solid; margin-right: 0.35rem; vertical-align: middle; }
+  .legend i.dashed { border-top-style: dashed; border-top-width: 2px; }
+
   .inspector {
-    position: absolute; right: 0.9rem; top: 2.6rem; width: min(360px, calc(100% - 1.8rem));
-    background: color-mix(in srgb, var(--bg-elev) 96%, transparent);
-    border: 1px solid var(--line);
-    padding: 0.95rem;
-    display: none;
-    border-radius: 10px;
-    backdrop-filter: blur(12px);
-    z-index: 5;
-    max-height: calc(100% - 5.2rem);
-    overflow: auto;
-    box-shadow: 0 18px 50px rgba(0,0,0,.35);
+    position: absolute; right: 0; top: 0; bottom: 44px; width: min(330px, 100%); z-index: 5;
+    display: none; overflow: auto; padding: 1rem 1.1rem;
+    background: var(--card); border-left: 1px solid var(--line-strong);
   }
   .inspector.open { display: block; }
-  .inspector h3 { margin: 0 0 0.35rem; font-family: var(--font-display); font-weight: 500; padding-right: 1.4rem; }
-  .inspector p { margin: 0; color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
-  .inspector .meta { margin-top: 0.7rem; font-family: var(--font-mono); font-size: 0.66rem; color: var(--muted); white-space: pre-wrap; }
-  .inspector .close {
-    position: absolute; top: 0.45rem; right: 0.55rem;
-    background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 1.1rem;
-  }
+  .inspector h3 { margin: 0 2rem 0.2rem 0; font-size: 1.1rem; line-height: 1.25; overflow-wrap: anywhere; }
+  .inspector h4 { margin: 1rem 0 0.2rem; font-size: 0.86rem; color: var(--muted); font-weight: 600; }
+  .inspector p { margin: 0.4rem 0 0; }
+  .inspector code { display: block; margin-top: 0.5rem; font: 0.8rem/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .inspector .close { position: absolute; top: 0.8rem; right: 0.8rem; }
+  .inspector .item { padding: 0.3rem 0.4rem; margin-left: -0.4rem; }
 
-  /* ——— Deterministic graph engine (zero libraries) ——— */
   .gcanvas { position: relative; }
   .gedges { position: absolute; left: 0; top: 0; z-index: 1; overflow: visible; pointer-events: none; }
-  .gedges path.eline { fill: none; stroke-width: 1.6; transition: opacity .18s, stroke-width .12s; }
-  .gedges path.eline.flow { stroke-width: 2.6; }
-  .gedges path.ehit { fill: none; stroke: rgba(0,0,0,0); stroke-width: 11; pointer-events: stroke; cursor: pointer; }
-  .gedges text.elabel {
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    fill: color-mix(in srgb, var(--ink) 78%, var(--muted));
-    transition: opacity .18s;
-  }
-  .gedges rect.elbg { fill: color-mix(in srgb, var(--bg) 90%, #000); transition: opacity .18s; }
-  .gedges.quiet text.elabel:not(.on), .gedges.quiet rect.elbg:not(.on) { opacity: 0; }
-  .gcanvas.dim .gnode:not(.on) { opacity: .22; }
-  .gcanvas.dim path.eline:not(.on) { opacity: .08; }
-  .gcanvas.dim text.elabel:not(.on), .gcanvas.dim rect.elbg:not(.on) { opacity: .05; }
-  .gband {
-    position: absolute; z-index: 0;
-    border: 1px dashed color-mix(in srgb, var(--line-strong) 60%, transparent);
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--bg-elev) 55%, transparent);
-  }
-  .gband-label {
-    position: absolute; z-index: 2;
-    font-family: var(--font-mono);
-    font-size: 0.62rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    font-weight: 600;
-    line-height: 1.3;
-  }
-  .gband-label em { display: block; font-style: normal; color: var(--muted); font-size: 0.56rem; letter-spacing: 0.04em; text-transform: none; }
+  .eline { fill: none; stroke-width: 1.6; }
+  .eline.flow { stroke-width: 2.8; }
+  .ehit { fill: none; stroke: transparent; stroke-width: 11; pointer-events: stroke; }
+  .elabel { font: 600 10.5px var(--font); fill: var(--ink); }
+  .elbg { fill: var(--bg); }
+  .quiet .elabel:not(.on), .quiet .elbg:not(.on) { opacity: 0; }
+  .quiet .eline:not(.on), .quiet .knot:not(.on) { opacity: 0.38; }
+  .dim .gnode:not(.on) { opacity: 0.25; }
+  .dim .eline:not(.on), .dim .knot:not(.on), .dim .elabel:not(.on), .dim .elbg:not(.on) { opacity: 0.06; }
+  .gband { position: absolute; z-index: 0; border-radius: 10px; }
+  .gband-label { position: absolute; z-index: 2; font-weight: 700; line-height: 1.3; }
+  .gband-label em { display: block; font-style: normal; font-weight: 500; font-size: 0.78rem; color: var(--muted); }
+
   .gnode {
-    position: absolute; z-index: 2;
-    width: max-content;
-    max-width: 186px;
-    background: var(--bg-card-2);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 0.42rem 0.6rem 0.5rem;
-    cursor: pointer;
-    transition: opacity .18s, border-color .15s, box-shadow .15s;
+    --layer: var(--accent);
+    position: absolute; z-index: 2; width: max-content; max-width: 200px;
+    background: var(--card); border: 1px solid var(--line-strong); border-radius: 7px;
+    padding: 0.4rem 0.7rem 0.45rem; cursor: pointer;
   }
-  .gnode:hover { border-color: var(--line-strong); box-shadow: 0 10px 26px rgba(0,0,0,.3); }
-  .gnode .kind {
-    font-family: var(--font-mono);
-    font-size: 0.55rem;
-    color: var(--muted);
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
+  .gnode:hover, .gnode.selected { border-color: var(--accent); }
+  .gnode.selected { box-shadow: 0 0 0 2px var(--accent); }
+  .gnode.experience { --layer: var(--experience); }
+  .gnode.interface { --layer: var(--interface); }
+  .gnode.application { --layer: var(--application); }
+  .gnode.data { --layer: var(--data); }
+  .gnode.infra { --layer: var(--infra); }
+  .gnode .title { font-weight: 600; font-size: 0.86rem; line-height: 1.28; overflow-wrap: anywhere; }
+  .gnode .title::before {
+    content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--layer); margin-right: 0.42rem;
   }
-  .gnode .title { font-size: 0.78rem; font-weight: 600; margin-top: 0.12rem; line-height: 1.28; }
-  .gnode.experience { border-left: 3px solid var(--experience); }
-  .gnode.interface { border-left: 3px solid var(--interface); }
-  .gnode.application { border-left: 3px solid var(--application); }
-  .gnode.data { border-left: 3px solid var(--data); }
-  .gnode.infra { border-left: 3px solid var(--infra); }
-  .gstep {
-    position: absolute; top: -9px; right: -8px;
-    background: var(--accent); color: var(--bg);
-    font-family: var(--font-mono); font-size: 0.6rem; font-weight: 700;
-    border-radius: 999px; padding: 0.08rem 0.34rem;
-    box-shadow: 0 2px 8px rgba(0,0,0,.4);
+  .gnode .kind, .gnote { color: var(--muted); font-size: 0.76rem; line-height: 1.3; }
+  .gnode.row { width: 212px; max-width: none; padding: 0.36rem 0.65rem; }
+  .gnode.row .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .gstep, .gflow {
+    position: absolute; top: -10px; right: -9px; min-width: 20px; text-align: center;
+    background: var(--accent); color: var(--on-accent);
+    font-size: 0.72rem; font-weight: 700; border-radius: 10px; padding: 0.05rem 0.35rem;
   }
-  .gnote {
-    color: var(--muted);
-    font-size: 0.64rem;
-    line-height: 1.3;
-    margin-top: 0.2rem;
-  }
+  .gflow { right: auto; left: -10px; }
 
-  /* Agents org graph */
-  .gnode.sys {
-    max-width: none;
-    background: linear-gradient(135deg, #17121f 0%, var(--bg-card) 60%);
-    border: 1px solid color-mix(in srgb, var(--violet) 45%, var(--line));
-    border-radius: 14px;
-    padding: 0.8rem 1rem 0.85rem;
-  }
-  .gnode.sys .eyebrow, .gnode.orchg .eyebrow {
-    font-family: var(--font-mono);
-    font-size: 0.58rem;
-    letter-spacing: 0.13em;
-    text-transform: uppercase;
-    margin-bottom: 0.2rem;
-  }
-  .gnode.sys .eyebrow { color: var(--violet); }
-  .gnode.orchg .eyebrow { color: var(--orange); }
-  .gnode.sys h3 { margin: 0; font-family: var(--font-display); font-size: 1.25rem; font-weight: 550; }
-  .gnode.sys .role { margin: 0.3rem 0 0; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
-  .gnode.orchg {
-    max-width: none;
-    background: linear-gradient(180deg, #1c1612 0%, var(--bg-card) 45%);
-    border: 1px solid color-mix(in srgb, var(--orange) 40%, var(--line));
-    border-radius: 12px;
-    padding: 0.6rem 0.7rem 0.65rem;
-  }
-  .gnode.orchg h4 { margin: 0; font-size: 0.95rem; font-weight: 650; letter-spacing: -0.01em; }
-  .gnode.orchg .role { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.72rem; line-height: 1.35; }
-  .gnode.subg { max-width: none; border-radius: 9px; }
-  .gnode.subg .name { font-size: 0.78rem; font-weight: 600; line-height: 1.25; }
-  .gnode.subg .sum { color: var(--muted); font-size: 0.66rem; line-height: 1.32; margin-top: 0.14rem; }
-  .gflow {
-    position: absolute; top: -8px; left: -8px;
-    background: var(--warn); color: var(--bg);
-    font-family: var(--font-mono); font-size: 0.58rem; font-weight: 700;
-    border-radius: 999px; padding: 0.06rem 0.3rem;
-  }
-  .tools { display: flex; flex-wrap: wrap; gap: 0.26rem; margin-top: 0.35rem; }
-  .tool {
-    font-family: var(--font-mono);
-    font-size: 0.58rem;
-    color: var(--sky);
-    border: 1px solid color-mix(in srgb, var(--sky) 35%, var(--line));
-    background: #101820;
-    padding: 0.1rem 0.32rem;
-    border-radius: 999px;
-  }
+  .gnode.sys, .gnode.orchg, .gnode.subg { max-width: none; }
+  .gnode.sys { background: light-dark(#020f26, #edf1fc); color: light-dark(#ffffff, #050d1f); padding: 0.8rem 1rem; }
+  .gnode.sys .role, .gnode.sys .eyebrow { color: inherit; opacity: 0.75; }
+  .gnode.sys h3 { margin: 0; font-size: 1.2rem; }
+  .gnode.orchg { border: 2px solid var(--accent); padding: 0.6rem 0.75rem; }
+  .gnode h4 { margin: 0; font-size: 1rem; }
+  .eyebrow, .role, .gnode .sum { color: var(--muted); font-size: 0.78rem; line-height: 1.35; }
+  .gnode .name { font-weight: 600; font-size: 0.86rem; line-height: 1.25; }
+  .tools { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.4rem; }
+  .tool { font: 0.7rem var(--mono); background: var(--panel); border-radius: 4px; padding: 0.1rem 0.35rem; }
 
-  .legend-bar { flex: 0 0 auto; margin-left: auto; min-width: 0; }
-  .legend-bar:empty { display: none; }
-  .legend {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem;
-    color: var(--muted);
-    font-size: 0.66rem;
-  }
-  .legend i {
-    display: inline-block;
-    width: 14px; height: 3px;
-    border-radius: 2px;
-    margin-right: 0.32rem;
-    vertical-align: middle;
-  }
-  .legend .lchip {
-    font-family: var(--font-mono);
-    font-size: 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    padding: 0.1rem 0.4rem;
-  }
-
-  @media (max-width: 980px) {
-    header { grid-template-columns: 1fr; }
-    main { grid-template-columns: 1fr; grid-template-rows: minmax(100px, 20vh) 1fr; }
-    aside { border-right: 0; border-bottom: 1px solid var(--line); }
+  @media (max-width: 860px) {
+    header { padding-top: 0.5rem; }
+    main { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); padding: 0.5rem; max-height: 26vh; }
+    .tabs { order: 3; flex-basis: 100%; overflow-x: auto; }
+    .tab { white-space: nowrap; }
+    .tools-row { margin-left: auto; }
+    #search { width: 130px; }
+    #results { left: auto; right: 0; width: min(340px, 90vw); }
   }
 </style>
 </head>
 <body>
 <header>
-  <div>
-    <div class="brand-row">
-      <h1 class="brand">OKAD <span>__SYSTEM_NAME__</span></h1>
-      <div class="chips">
-        <span class="chip accent">okad __OKAD_VERSION__</span>
-        <span class="chip">story v__STORY_VERSION__</span>
-        <span class="chip" id="chip-engine">Deterministic graphs</span>
-        <span class="chip" id="chip-stats"></span>
-      </div>
-    </div>
-    <p class="tagline">__SUMMARY__</p>
+  <h1 class="brand">
+    <svg viewBox="0 0 46 42" aria-hidden="true" fill="none" stroke-width="2">
+      <ellipse cx="23" cy="21" rx="13" ry="16" stroke="var(--ink)" stroke-width="4.5"/>
+      <path d="M3 27 20 21l3-15M20 21l4 15M20 21h11" stroke="var(--accent)"/><path d="m31 10 10-7" stroke="var(--ink)"/>
+      <g fill="var(--accent)"><circle cx="3.5" cy="27" r="3.2"/><circle cx="20" cy="21" r="3.2"/><circle cx="23" cy="5" r="3.2"/><circle cx="24" cy="37" r="3.2"/></g>
+      <g fill="var(--ink)"><circle cx="31" cy="21" r="3.2"/><circle cx="41" cy="4" r="3.2"/></g>
+    </svg>
+    __SYSTEM_NAME__
+  </h1>
+  <div class="tabs" role="tablist" aria-label="Views">
+    <button class="tab" role="tab" data-view="architecture">System</button>
+    <button class="tab" role="tab" data-view="journeys">Journeys</button>
+    <button class="tab" role="tab" data-view="requests">Requests</button>
+    <button class="tab" role="tab" data-view="data">Data flow</button>
+    <button class="tab" role="tab" data-view="agents">Agents</button>
   </div>
-  <div class="tabs" role="tablist" title="Org graph · Layered story graphs — zero libraries">
-    <button class="tab" data-view="agents" aria-selected="true">Agents &amp; tools</button>
-    <button class="tab" data-view="architecture">Architecture</button>
-    <button class="tab" data-view="journeys">Journeys</button>
-    <button class="tab" data-view="requests">Requests</button>
-    <button class="tab" data-view="data">Data flow</button>
-    <button class="toolbtn" id="btn-side" type="button" title="Toggle the story list">☰</button>
-    <button class="toolbtn" id="btn-top" type="button">Top</button>
+  <div class="tools-row">
+    <input id="search" type="search" placeholder="Find a part ( / )" aria-label="Find a part" autocomplete="off" />
+    <div id="results"></div>
+    <button class="btn" id="btn-side" type="button" aria-label="Show or hide the list" title="Show or hide the list">☰</button>
+    <button class="btn" id="btn-theme" type="button" aria-label="Switch between light and dark" title="Switch between light and dark">◐</button>
   </div>
 </header>
 <main>
   <aside>
-    <h2 id="side-title">Stories</h2>
-    <div class="list" id="side-list"></div>
+    <h2 id="side-title"></h2>
+    <div id="side-list"></div>
   </aside>
   <section class="stage">
     <div class="stage-head">
-      <h2 id="focus-title">Loading…</h2>
+      <h2 id="focus-title"></h2>
       <p id="focus-summary"></p>
-      <div class="legend-bar" id="legend-bar"></div>
     </div>
     <div id="board"></div>
-    <div class="inspector" id="inspector">
-      <button class="close" id="ins-close" type="button" aria-label="Close">×</button>
+    <div class="stage-foot">
+      <div id="legend-bar"></div>
+      <div class="zoom">
+        <button class="btn" id="zoom-out" type="button" aria-label="Zoom out">−</button>
+        <button class="btn" id="zoom-fit" type="button">Fit</button>
+        <button class="btn" id="zoom-in" type="button" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+    <div class="inspector" id="inspector" aria-live="polite">
+      <button class="btn close" id="ins-close" type="button" aria-label="Close">×</button>
       <h3 id="ins-title"></h3>
-      <p id="ins-body"></p>
-      <div class="meta" id="ins-meta"></div>
+      <div id="ins-body"></div>
     </div>
   </section>
 </main>
 <script>
 const DATA = __DATA__;
 const LAYERS = ['experience', 'interface', 'application', 'data', 'infra'];
-const LAYER_COLOR = {
-  experience: '#7ec8ff', interface: '#3dba8a', application: '#e2b15c',
-  data: '#e87a6b', infra: '#b89cff',
+const LAYER_COLOR = Object.fromEntries(LAYERS.map(l => [l, `var(--${l})`]));
+const KIND_COLOR = {
+  calls: 'interface', triggers: 'application', navigates: 'accent', reads: 'experience',
+  writes: 'data', transforms: 'application', flow: 'accent',
+  invokes: 'application', feeds: 'interface', shares: 'experience', indexes_for: 'accent',
 };
-const KIND_STYLE = {
-  calls:       { c: '#3dba8a' },
-  triggers:    { c: '#ff9f6b' },
-  navigates:   { c: '#b89cff' },
-  reads:       { c: '#7ec8ff' },
-  writes:      { c: '#e87a6b' },
-  transforms:  { c: '#e2b15c' },
-  returns:     { c: '#8d9b92', dash: '5 4' },
-  depends_on:  { c: '#8d9b92', dash: '2 4' },
-  renders:     { c: '#7ec8ff' },
-  invokes:     { c: '#ff9f6b' },
-  feeds:       { c: '#3dba8a' },
-  shares:      { c: '#7ec8ff' },
-  reads_agent: { c: '#7ec8ff' },
-  indexes_for: { c: '#b89cff' },
-  flow:        { c: '#3dba8a', dash: '7 5' },
-};
-function kindStyle(k) { return KIND_STYLE[k] || { c: '#8d9b92' }; }
+const KIND_LABEL = { depends_on: 'uses', flow: 'next step (not a direct link)' };
+const kindColor = k => `var(--${KIND_COLOR[k] || 'infra'})`;
+/* Dashes mean one thing everywhere: this link was inferred, not read directly from code. */
+const isInferred = e => e.kind === 'flow' || (e.confidence && e.confidence !== 'extracted');
 
-let view = 'agents';
+let view = 'architecture';
 let focusId = null;
+let selectedId = null;
 /* deep links: #view or #view/focusId */
 (function initHash() {
   const h = decodeURIComponent(location.hash.replace(/^#/, ''));
@@ -475,25 +278,91 @@ const focusTitle = document.getElementById('focus-title');
 const focusSummary = document.getElementById('focus-summary');
 const inspector = document.getElementById('inspector');
 
-document.getElementById('chip-stats').textContent =
-  `${(DATA.nodes||[]).filter(n => n.kind !== 'layer').length} nodes · ${(DATA.agents||[]).length} agents · ${(DATA.journeys||[]).length} journeys · ${(DATA.requests||[]).length} requests`;
-
+const COUNT = { journeys: DATA.journeys, requests: DATA.requests, data: DATA.data_flows, agents: DATA.agents };
 document.querySelectorAll('.tab').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', 'false'));
-    btn.setAttribute('aria-selected', 'true');
-    view = btn.dataset.view;
-    focusId = null;
-    render();
-  });
+  btn.hidden = btn.dataset.view in COUNT && !(COUNT[btn.dataset.view] || []).length;
+  btn.addEventListener('click', () => { view = btn.dataset.view; focusId = null; closeInspector(); render(); });
 });
-document.getElementById('btn-top').onclick = () => {
-  board.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
-};
 document.getElementById('btn-side').onclick = () => {
   document.querySelector('main').classList.toggle('nosides');
+  fit();
 };
-document.getElementById('ins-close').onclick = () => inspector.classList.remove('open');
+document.getElementById('btn-theme').onclick = () => {
+  const dark = document.documentElement.dataset.theme
+    ? document.documentElement.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+};
+function closeInspector() {
+  inspector.classList.remove('open');
+  selectedId = null;
+  board.querySelectorAll('.selected').forEach(el => el.classList.remove('selected'));
+  if (spotlight) spotlight(null);
+}
+document.getElementById('ins-close').onclick = closeInspector;
+
+/* Zoom and pan. Layout is measured at scale 1, then scaled as a whole. */
+let scale = 1;
+let spotlight = null;
+function setScale(value) {
+  scale = Math.max(0.35, Math.min(2, value));
+  const canvas = board.querySelector('.gcanvas');
+  if (canvas) canvas.style.zoom = scale;
+}
+function fit() {
+  const canvas = board.querySelector('.gcanvas');
+  if (!canvas) return;
+  const wide = (board.clientWidth - 44) / parseFloat(canvas.style.width);
+  const tall = (board.clientHeight - 30) / parseFloat(canvas.style.height);
+  /* Below 0.6 the text is unreadable, so scroll instead of shrinking further. */
+  setScale(Math.max(0.6, Math.min(1.25, wide, tall)));
+}
+document.getElementById('zoom-in').onclick = () => setScale(scale * 1.2);
+document.getElementById('zoom-out').onclick = () => setScale(scale / 1.2);
+document.getElementById('zoom-fit').onclick = fit;
+addEventListener('resize', fit);
+board.addEventListener('wheel', e => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  setScale(scale * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
+}, { passive: false });
+board.addEventListener('pointerdown', e => {
+  if (e.button || e.pointerType === 'touch' || e.target.closest('.gnode')) return;
+  const from = { x: e.clientX + board.scrollLeft, y: e.clientY + board.scrollTop };
+  const move = m => { board.scrollLeft = from.x - m.clientX; board.scrollTop = from.y - m.clientY; };
+  board.classList.add('dragging');
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', () => {
+    board.classList.remove('dragging');
+    removeEventListener('pointermove', move);
+  }, { once: true });
+});
+
+/* Search */
+const search = document.getElementById('search');
+const results = document.getElementById('results');
+search.addEventListener('input', () => {
+  const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = !words.length ? [] : (DATA.nodes || []).filter(n => n.kind !== 'layer' &&
+    words.every(w => `${n.label} ${n.id} ${n.summary || ''} ${n.source || ''}`.toLowerCase().includes(w))).slice(0, 12);
+  results.innerHTML = hits.map(nodeButton).join('') ||
+    (words.length ? '<div class="empty">No part matches. Try a shorter word.</div>' : '');
+});
+function openNode(id) {
+  search.value = ''; results.innerHTML = '';
+  if (!board.querySelector(`.gnode[data-id="${CSS.escape(id)}"]`)) { view = 'architecture'; focusId = 'arch:full'; render(); }
+  select(id);
+}
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-open]');
+  if (btn) openNode(btn.dataset.open);
+  else if (!e.target.closest('.tools-row')) results.innerHTML = '';
+});
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== search) { e.preventDefault(); search.focus(); }
+  if (e.key === 'Enter' && document.activeElement === search) { const first = results.querySelector('[data-open]'); if (first) first.click(); }
+  if (e.key === 'Escape') { search.value = ''; results.innerHTML = ''; search.blur(); closeInspector(); }
+});
 
 function nodeMap() {
   const m = {};
@@ -521,36 +390,48 @@ function setMeta(title, summary) {
   focusTitle.textContent = title || '';
   focusSummary.textContent = summary || '';
 }
-function showInspector(obj) {
+function nodeButton(n, note) {
+  const small = typeof note === 'string' ? note : n.kind;
+  return `<button class="item" type="button" data-open="${esc(n.id)}"><strong>${esc(n.label || n.id)}</strong><small>${esc(small)}</small></button>`;
+}
+/* Pin a node: keep its links lit and list what it touches. */
+function select(id) {
+  const agent = view === 'agents' && agents().find(a => a.id === id);
+  const obj = agent || nodeMap()[id];
   if (!obj) return;
-  inspector.classList.add('open');
+  selectedId = id;
+  board.querySelectorAll('.gnode').forEach(el => el.classList.toggle('selected', el.dataset.id === id));
+  const el = board.querySelector('.gnode.selected');
+  if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (spotlight) spotlight(id);
+
+  const nm = nodeMap();
+  const list = (title, edges, end) => edges.length
+    ? `<h4>${title}</h4>` + edges.map(e => nodeButton(nm[e[end]], [KIND_LABEL[e.kind] || e.kind, e.label, isInferred(e) ? 'inferred' : ''].filter(Boolean).join(', '))).join('')
+    : '';
+  const real = (DATA.edges || []).filter(e => e.kind !== 'contains' && nm[e.source] && nm[e.target]);
   document.getElementById('ins-title').textContent = obj.label || obj.name || obj.id;
-  document.getElementById('ins-body').textContent = obj.summary || obj.role || 'No summary.';
-  document.getElementById('ins-meta').textContent = [
-    obj.kind && `kind: ${obj.kind}`,
-    obj.level && `level: ${obj.level}`,
-    obj.layer && `layer: ${obj.layer}`,
-    obj.role && `role: ${obj.role}`,
-    obj.source && `source: ${obj.source}`,
-    obj.id && `id: ${obj.id}`,
-  ].filter(Boolean).join('\n');
+  document.getElementById('ins-body').innerHTML =
+    `<div class="kind">${esc([obj.kind || obj.level, obj.meta && obj.meta.count && `${obj.meta.count} grouped here`].filter(Boolean).join(', '))}</div>` +
+    (obj.summary || obj.role ? `<p>${esc(obj.summary || obj.role)}</p>` : '') +
+    (obj.source ? `<code>${esc(obj.source)}</code>` : '') +
+    ((obj.tools || []).length ? `<h4>Tools</h4>${obj.tools.map(t => `<p><strong>${esc(t.name)}</strong> ${esc(t.summary)}</p>`).join('')}` : '') +
+    list('Goes to', real.filter(e => e.source === id), 'target') +
+    list('Comes from', real.filter(e => e.target === id), 'source');
+  inspector.classList.add('open');
+  inspector.scrollTop = 0;
 }
 function bindSide(items) {
   sideList.innerHTML = items.map(it =>
     `<button class="item ${it.id === focusId ? 'active' : ''}" data-id="${esc(it.id)}"><strong>${esc(it.name)}</strong><small>${esc(it.summary || '')}</small></button>`
-  ).join('') || `<div class="empty">Nothing here yet.</div>`;
+  ).join('') || ``;
   sideList.querySelectorAll('.item').forEach(btn => {
     btn.addEventListener('click', () => {
       focusId = btn.dataset.id;
-      const hit = items.find(i => i.id === focusId);
-      if (hit && hit._raw) showInspector(hit._raw);
+      closeInspector();
       render();
     });
   });
-}
-function useBoard(engine) {
-  document.getElementById('chip-engine').textContent = engine || 'Deterministic graphs';
-  document.getElementById('legend-bar').innerHTML = '';
 }
 function setLegend(html) {
   document.getElementById('legend-bar').innerHTML = html || '';
@@ -604,66 +485,128 @@ function assignTracks(segments, pad = 18) {
   });
   return { tracks: out, count: trackEnd.length };
 }
-function edgeGroup(svg, edge, pts, arrowDir, opts) {
-  const st = kindStyle(edge.kind);
+function edgeGroup(svg, edge, pts, arrowDir, opts = {}) {
+  const color = kindColor(edge.kind);
   const g = svgEl('g', {});
-  const line = svgEl('path', { d: orthoPath(pts), class: `eline${edge.flow ? ' flow' : ''}`, stroke: st.c });
-  if (st.dash && !edge.flow) line.setAttribute('stroke-dasharray', st.dash);
-  if (edge.flow && edge.kind === 'flow') line.setAttribute('stroke-dasharray', '7 5');
-  g.appendChild(line);
-  const tip = pts[pts.length - 1];
-  g.appendChild(svgEl('path', { d: arrowPath(tip, arrowDir), class: 'eline', fill: 'none', stroke: st.c, 'stroke-width': edge.flow ? 2.4 : 1.6 }));
+  const d = opts.d || orthoPath(pts);
+  const line = svgEl('path', { d, class: `eline${edge.flow ? ' flow' : ''}`, style: `stroke:${color}` });
+  if (isInferred(edge)) line.setAttribute('stroke-dasharray', '6 5');
+  const tip = svgEl('path', { d: arrowPath(pts[pts.length - 1], arrowDir), class: 'eline', style: `stroke:${color}` });
+  const knot = svgEl('circle', { cx: pts[0].x, cy: pts[0].y, r: edge.flow ? 4 : 3, class: 'knot', style: `fill:${color}` });
+  g.append(line, tip, knot);
   let labelEls = [];
-  if (edge.label && opts && opts.labelAt) {
+  if (edge.label && opts.labelAt) {
     const { x, y } = opts.labelAt;
-    const w = edge.label.length * 5.7 + 10;
-    const bg = svgEl('rect', { x: x - w / 2, y: y - 13, width: w, height: 14, rx: 4, class: 'elbg' });
+    const w = edge.label.length * 5.9 + 10;
+    const bg = svgEl('rect', { x: x - w / 2, y: y - 13, width: w, height: 15, rx: 4, class: 'elbg' });
     const tx = svgEl('text', { x, y: y - 2.5, 'text-anchor': 'middle', class: 'elabel' });
     tx.textContent = edge.label;
-    g.appendChild(bg); g.appendChild(tx);
+    g.append(bg, tx);
     labelEls = [bg, tx];
   }
-  const hit = svgEl('path', { d: orthoPath(pts), class: 'ehit' });
+  const hit = svgEl('path', { d, class: 'ehit' });
   g.appendChild(hit);
   svg.appendChild(g);
-  return { g, line, hit, labelEls, edge };
+  return { hit, parts: [line, tip, knot, ...labelEls], edge };
 }
-function wireGraphHover(canvas, nodeEls, drawn, incidence) {
-  const setOn = (ids, on) => {
-    ids.forEach(id => {
-      const el = nodeEls[id];
-      if (el) el.classList.toggle('on', on);
+function wireGraph(canvas, nodeEls, drawn) {
+  const lit = [...Object.values(nodeEls), ...drawn.flatMap(d => d.parts)];
+  spotlight = id => {
+    lit.forEach(el => el.classList.remove('on'));
+    canvas.classList.toggle('dim', !!nodeEls[id]);
+    if (!nodeEls[id]) return;
+    nodeEls[id].classList.add('on');
+    drawn.filter(d => d.edge.source === id || d.edge.target === id).forEach(d => {
+      d.parts.forEach(p => p.classList.add('on'));
+      [d.edge.source, d.edge.target].forEach(end => nodeEls[end] && nodeEls[end].classList.add('on'));
     });
   };
-  Object.keys(nodeEls).forEach(id => {
-    const el = nodeEls[id];
-    el.addEventListener('mouseenter', () => {
-      canvas.classList.add('dim');
-      const inc = incidence[id] || [];
-      const nbrs = new Set([id]);
-      inc.forEach(d => {
-        d.line.classList.add('on');
-        d.labelEls.forEach(l => l.classList.add('on'));
-        nbrs.add(d.edge.source); nbrs.add(d.edge.target);
-      });
-      setOn([...nbrs], true);
-    });
-    el.addEventListener('mouseleave', () => {
-      canvas.classList.remove('dim');
-      drawn.forEach(d => { d.line.classList.remove('on'); d.labelEls.forEach(l => l.classList.remove('on')); });
-      Object.values(nodeEls).forEach(e => e.classList.remove('on'));
-    });
+  Object.entries(nodeEls).forEach(([id, el]) => {
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+    el.addEventListener('mouseenter', () => spotlight(id));
+    el.addEventListener('mouseleave', () => spotlight(selectedId));
+    el.addEventListener('focus', () => spotlight(id));
+    el.addEventListener('blur', () => spotlight(selectedId));
+    el.addEventListener('click', () => select(id));
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(id); } });
   });
   drawn.forEach(d => {
-    d.hit.addEventListener('mouseenter', () => {
-      d.line.classList.add('on');
-      d.labelEls.forEach(l => l.classList.add('on'));
+    d.hit.addEventListener('mouseenter', () => d.parts.forEach(p => p.classList.add('on')));
+    d.hit.addEventListener('mouseleave', () => spotlight(selectedId));
+  });
+}
+
+/* Whole system: one column per layer, read left to right. */
+function drawColumns(host, spec) {
+  const COL = 212, GAP = 118, ROW = 9, TOP = 44;
+  host.innerHTML = '<div class="gcanvas quiet"><svg class="gedges"></svg></div>';
+  const canvas = host.firstChild, svg = canvas.firstChild, nodeEls = {};
+  const cols = spec.bands.map(b => ({ ...b, nodes: spec.nodes.filter(n => n.band === b.id) })).filter(b => b.nodes.length);
+  const colOf = {}, order = {}, nbr = {};
+  cols.forEach((c, i) => c.nodes.forEach(n => { colOf[n.id] = i; }));
+  const edges = spec.edges.filter(e => e.source in colOf && e.target in colOf);
+  edges.forEach(e => { (nbr[e.source] ||= []).push(e.target); (nbr[e.target] ||= []).push(e.source); });
+  const index = c => c.nodes.forEach((n, i) => { order[n.id] = (i + 0.5) / c.nodes.length; });
+  cols.forEach(index);
+  const pull = id => {
+    const others = (nbr[id] || []).filter(x => colOf[x] !== colOf[id]);
+    return others.length ? others.reduce((sum, x) => sum + order[x], 0) / others.length : order[id];
+  };
+  for (let sweep = 0; sweep < 6; sweep++) {
+    cols.forEach(c => {
+      const want = Object.fromEntries(c.nodes.map(n => [n.id, pull(n.id)]));
+      c.nodes.sort((a, b) => want[a.id] - want[b.id] || a.id.localeCompare(b.id));
+      index(c);
     });
-    d.hit.addEventListener('mouseleave', () => {
-      d.line.classList.remove('on');
-      d.labelEls.forEach(l => l.classList.remove('on'));
+  }
+  cols.forEach((c, i) => c.nodes.forEach(n => {
+    const el = document.createElement('div');
+    el.className = `gnode row ${n.cls}`;
+    el.innerHTML = n.html;
+    el.dataset.id = n.id;
+    el.style.left = `${i * (COL + GAP)}px`;
+    canvas.appendChild(el);
+    nodeEls[n.id] = el;
+  }));
+  const high = {};
+  Object.entries(nodeEls).forEach(([id, el]) => { high[id] = el.offsetHeight; });
+  const colH = cols.map(c => c.nodes.reduce((sum, n) => sum + high[n.id] + ROW, -ROW));
+  const H = TOP + Math.max(...colH);
+  const at = {};
+  cols.forEach((c, i) => {
+    const label = document.createElement('div');
+    label.className = 'gband-label';
+    label.style.cssText = `left:${i * (COL + GAP)}px; top:0; color:${c.color}`;
+    label.innerHTML = `${esc(c.label)}<em>${c.nodes.length} part${c.nodes.length === 1 ? '' : 's'}</em>`;
+    canvas.appendChild(label);
+    const room = Math.min(26, (H - TOP - colH[i]) / Math.max(1, c.nodes.length));
+    let y = TOP;
+    c.nodes.forEach(n => {
+      nodeEls[n.id].style.top = `${y}px`;
+      at[n.id] = { x: i * (COL + GAP), y: y + high[n.id] / 2 };
+      y += high[n.id] + ROW + room;
     });
   });
+  const W = cols.length * (COL + GAP) - GAP + 60;
+  canvas.style.width = `${W}px`;
+  canvas.style.height = `${H + 6}px`;
+  svg.setAttribute('width', W);
+  svg.setAttribute('height', H);
+  const drawn = edges.map(e => {
+    const a = at[e.source], b = at[e.target];
+    const forward = colOf[e.target] > colOf[e.source];
+    const p = { x: a.x + (colOf[e.target] < colOf[e.source] ? 0 : COL), y: a.y };
+    const q = { x: b.x + (forward ? 0 : COL), y: b.y };
+    const same = colOf[e.target] === colOf[e.source];
+    const bend = same ? Math.min(54, 18 + Math.abs(p.y - q.y) / 9) : Math.max(46, Math.abs(q.x - p.x) * 0.45);
+    const out = p.x === a.x ? -bend : bend, back = forward ? -bend : bend;
+    return edgeGroup(svg, e, [p, q], forward ? 'right' : 'left', {
+      d: `M ${p.x} ${p.y} C ${p.x + out} ${p.y} ${q.x + back} ${q.y} ${q.x} ${q.y}`,
+      labelAt: { x: (p.x + q.x) / 2 + (same ? bend : 0), y: (p.y + q.y) / 2 },
+    });
+  });
+  wireGraph(canvas, nodeEls, drawn);
 }
 
 /* Layered band graph: nodes carry {id, band, html, cls, badge}. */
@@ -672,7 +615,6 @@ function drawLayeredGraph(host, spec) {
   host.innerHTML = '<div class="gcanvas"><svg class="gedges"></svg></div>';
   const canvas = host.querySelector('.gcanvas');
   const svg = canvas.querySelector('svg');
-  if (spec.showLabels === 'hover') svg.classList.add('quiet');
 
   const nodeEls = {};
   spec.nodes.forEach(n => {
@@ -864,12 +806,12 @@ function drawLayeredGraph(host, spec) {
     const bg = document.createElement('div');
     bg.className = 'gband';
     bg.style.cssText = `left:${GL - 18}px; top:${bandTop[i]}px; width:${innerW + 36}px; height:${bandH[i]}px;` +
-      `border-color: color-mix(in srgb, ${b.color} 26%, transparent); background: color-mix(in srgb, ${b.color} 4%, transparent);`;
+      `background: color-mix(in srgb, ${b.color} 8%, transparent);`;
     canvas.appendChild(bg);
     const lb = document.createElement('div');
     lb.className = 'gband-label';
-    lb.style.cssText = `left:14px; top:${bandTop[i] + bandH[i] / 2 - 14}px; width:${GL - 40}px; color:${b.color};`;
-    lb.innerHTML = `${esc(b.label)}<em>${b.nodes.length} node${b.nodes.length === 1 ? '' : 's'}</em>`;
+    lb.style.cssText = `left:14px; top:${bandTop[i] + bandH[i] / 2 - 14}px; width:${GL - 34}px; color:${b.color};`;
+    lb.innerHTML = esc(b.label);
     canvas.appendChild(lb);
     b.nodes.forEach(n => {
       const el = nodeEls[n.id];
@@ -882,7 +824,6 @@ function drawLayeredGraph(host, spec) {
   const topOf = id => parseFloat(nodeEls[id].style.top);
   const botOf = id => topOf(id) + size[id].h;
   const drawn = [];
-  const incidence = {};
   const paint = r => {
     let pts, arrowDir, labelAt;
     if (r.same) {
@@ -914,24 +855,16 @@ function drawLayeredGraph(host, spec) {
       r.segs.forEach(s => { if (Math.abs(s.x2 - s.x1) > Math.abs(best.x2 - best.x1)) best = s; });
       labelAt = { x: (best.x1 + best.x2) / 2, y: trackY(best.gap, best.track) };
     }
-    const d = edgeGroup(svg, r.e, pts, arrowDir, { labelAt });
-    drawn.push(d);
-    (incidence[r.e.source] = incidence[r.e.source] || []).push(d);
-    (incidence[r.e.target] = incidence[r.e.target] || []).push(d);
+    drawn.push(edgeGroup(svg, r.e, pts, arrowDir, { labelAt }));
   };
   routes.filter(r => !r.e.flow).forEach(paint);
   routes.filter(r => r.e.flow).forEach(paint);
 
-  wireGraphHover(canvas, nodeEls, drawn, incidence);
-  Object.keys(nodeEls).forEach(id => {
-    nodeEls[id].addEventListener('click', e => { e.stopPropagation(); spec.onNode && spec.onNode(id); });
-  });
-  return { canvas };
+  wireGraph(canvas, nodeEls, drawn);
 }
 
 /* ═══════════════════ Agents: org graph ═══════════════════ */
 function renderAgents() {
-  useBoard('Org graph');
   const all = agents();
   const byId = Object.fromEntries(all.map(a => [a.id, a]));
   const systems = all.filter(a => a.level === 'system');
@@ -939,16 +872,16 @@ function renderAgents() {
   const subs = all.filter(a => a.level === 'subagent');
 
   const side = [
-    { id: '__fleet__', name: 'Fleet overview', summary: `${all.length} agents · org graph` },
+    { id: '__fleet__', name: 'All agents', summary: `${all.length} agents` },
     ...orchs.map(a => ({ id: a.id, name: a.name, summary: a.role || a.summary || '', _raw: a })),
   ];
   if (!focusId) focusId = '__fleet__';
-  sideTitle.textContent = 'Agent fleet';
+  sideTitle.textContent = 'Agents';
   bindSide(side);
   setMeta(
-    focusId === '__fleet__' ? 'Agentic architecture' : (byId[focusId] || {}).name || 'Agentic architecture',
+    focusId === '__fleet__' ? 'All agents' : (byId[focusId] || {}).name || 'All agents',
     focusId === '__fleet__'
-      ? 'System → orchestrators → subagents, tools as chips. Cross-agent relations run through the labeled corridor. Hover any card.'
+      ? 'Who runs whom, in what order, and with which tools.'
       : [(byId[focusId] || {}).role, (byId[focusId] || {}).summary].filter(Boolean).join(' — ')
   );
 
@@ -1030,7 +963,7 @@ function renderAgents() {
     if (c.orch) {
       const invoked = treeLabel[c.orch.id];
       const el = mkCard('orchg', `
-        <div class="eyebrow">Orchestrator${invoked ? ` · <span style="color:var(--muted)">${esc(invoked)}</span>` : ''}</div>
+        <div class="eyebrow">Orchestrator${invoked ? `, ${esc(invoked)}` : ''}</div>
         <h4>${esc(c.orch.name)}</h4>
         <div class="role">${esc(c.orch.role || c.orch.summary || '')}</div>
         ${(c.orch.tools || []).length ? `<div class="tools">${c.orch.tools.map(t => `<span class="tool">${esc(t.name)}</span>`).join('')}</div>` : ''}
@@ -1043,7 +976,7 @@ function renderAgents() {
     c.subs.forEach(s => {
       const fi = c.orch && (c.orch.flow || []).indexOf(s.id);
       const el = mkCard('subg', `
-        ${fi !== null && fi >= 0 ? `<span class="gflow">${String(fi + 1).padStart(2, '0')}</span>` : ''}
+        ${fi !== null && fi >= 0 ? `<span class="gflow">${fi + 1}</span>` : ''}
         <div class="name">${esc(s.name)}</div>
         <div class="sum">${esc(s.summary || s.role || '')}</div>
         ${(s.tools || []).length ? `<div class="tools">${s.tools.map(t => `<span class="tool">${esc(t.name)}</span>`).join('')}</div>` : ''}
@@ -1068,12 +1001,6 @@ function renderAgents() {
     } : null;
   };
   const drawn = [];
-  const incidence = {};
-  const record = (d, a, b) => {
-    drawn.push(d);
-    (incidence[a] = incidence[a] || []).push(d);
-    (incidence[b] = incidence[b] || []).push(d);
-  };
 
   /* tree: system → orchestrators */
   if (sys) {
@@ -1088,8 +1015,7 @@ function renderAgents() {
         { x: cxo, y: busY },
         { x: cxo, y: og.y },
       ];
-      const d = edgeGroup(svg, { id: `t:${c.orch.id}`, kind: 'invokes', label: '' }, pts, 'down');
-      record(d, sys.id, c.orch.id);
+      drawn.push(edgeGroup(svg, { source: sys.id, target: c.orch.id, kind: 'invokes' }, pts, 'down'));
     });
   }
   /* tree: orchestrator → subs (left spine) */
@@ -1101,9 +1027,8 @@ function renderAgents() {
     c.subs.forEach(s => {
       const gsub = geo(s.id);
       const midY = gsub.y + Math.min(20, gsub.h / 2);
-      const d = edgeGroup(svg, { id: `s:${s.id}`, kind: 'depends_on', label: '' },
-        [{ x: spineX, y: fromY }, { x: spineX, y: midY }, { x: gsub.x, y: midY }], 'right');
-      record(d, c.orch ? c.orch.id : s.id, s.id);
+      drawn.push(edgeGroup(svg, { source: c.orch ? c.orch.id : s.id, target: s.id, kind: 'depends_on' },
+        [{ x: spineX, y: fromY }, { x: spineX, y: midY }, { x: gsub.x, y: midY }], 'right'));
     });
   });
 
@@ -1139,38 +1064,12 @@ function renderAgents() {
     if (!src || !dst) return;
     const pts = [...src.pts, ...dst.pts.slice().reverse()];
     const lx = (src.pts[src.pts.length - 1].x + dst.pts[dst.pts.length - 1].x) / 2;
-    const d = edgeGroup(svg, e, pts, dst.enterDir === 'right' ? 'right' : 'down', { labelAt: { x: lx, y: ty } });
-    record(d, e.source, e.target);
+    drawn.push(edgeGroup(svg, e, pts, dst.enterDir === 'right' ? 'right' : 'down', { labelAt: { x: lx, y: ty } }));
   });
 
-  wireGraphHover(canvas, nodeEls, drawn, incidence);
-  Object.keys(nodeEls).forEach(id => {
-    nodeEls[id].addEventListener('click', e => { e.stopPropagation(); showInspector(byId[id]); });
-  });
-  const crossKinds = [...new Set(cross.map(c => c.kind))];
-  setLegend(`<div class="legend">
-    <span><i style="background:var(--violet)"></i>system</span>
-    <span><i style="background:var(--orange)"></i>orchestrator</span>
-    <span><i style="background:var(--warn)"></i>flow order</span>
-    <span><i style="background:var(--sky)"></i>tools</span>
-    ${crossKinds.map(k => `<span><i style="background:${kindStyle(k).c}"></i>${esc(k)}</span>`).join('')}
-  </div>`);
-
-  /* sidebar focus: spotlight one orchestrator's column */
-  if (focusId !== '__fleet__' && nodeEls[focusId]) {
-    canvas.classList.add('dim');
-    const keep = new Set([focusId]);
-    subs.filter(s => s.parent_id === focusId).forEach(s => keep.add(s.id));
-    (incidence[focusId] || []).forEach(d => {
-      d.line.classList.add('on');
-      d.labelEls.forEach(l => l.classList.add('on'));
-    });
-    keep.forEach(id => {
-      nodeEls[id] && nodeEls[id].classList.add('on');
-      (incidence[id] || []).forEach(d => d.line.classList.add('on'));
-    });
-    nodeEls[focusId].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-  }
+  wireGraph(canvas, nodeEls, drawn);
+  setLegend(edgeLegend([...cross, ...(sys ? [{ kind: 'invokes' }] : [])]));
+  if (nodeEls[focusId]) select(focusId);
 }
 
 /* ═══════════════════ Architecture: layered graph ═══════════════════ */
@@ -1180,53 +1079,38 @@ function journeySteps(j) {
     return { node_id: s.node_id || s.id, note: s.note || '' };
   }).filter(s => s.node_id);
 }
-function archLegend(edges, extraChips) {
+function edgeLegend(edges) {
   const kinds = [...new Set(edges.map(e => e.kind))].filter(k => k !== 'flow');
   return `<div class="legend">
-    ${kinds.map(k => `<span><i style="background:${kindStyle(k).c}"></i>${esc(k)}</span>`).join('')}
-    ${edges.some(e => e.kind === 'flow') ? `<span><i style="background:var(--accent);height:3px;border:1px dashed var(--accent);background:transparent"></i>story step (inferred)</span>` : ''}
-    ${(extraChips || []).map(c => `<span class="lchip">${esc(c)}</span>`).join('')}
+    ${kinds.map(k => `<span><i style="border-color:${kindColor(k)}"></i>${esc(KIND_LABEL[k] || k)}</span>`).join('')}
+    ${edges.some(isInferred) ? '<span><i class="dashed"></i>inferred</span>' : ''}
   </div>`;
 }
 function renderArchitecture() {
-  useBoard('Layered graph');
   const nm = nodeMap();
   const journeys = DATA.journeys || [];
   const side = [
-    ...journeys.map(j => ({ id: j.id, name: j.name, summary: j.summary || `${(j.steps || []).length} steps`, _raw: j })),
-    { id: 'arch:full', name: 'Full system', summary: 'Every wired node · labels on hover' },
+    { id: 'arch:full', name: 'Whole system', summary: `${(DATA.nodes || []).filter(n => n.kind !== 'layer').length} parts` },
+    ...journeys.map(j => ({ id: j.id, name: j.name, summary: j.summary })),
   ];
-  if (!focusId || !side.find(s => s.id === focusId)) focusId = journeys[0] ? journeys[0].id : 'arch:full';
-  sideTitle.textContent = 'Scope';
+  if (!side.find(s => s.id === focusId)) focusId = 'arch:full';
+  sideTitle.textContent = journeys.length ? 'Show the part used by' : 'Run /okad to add journeys';
   bindSide(side);
 
   const bands = layerBands();
   const realNodes = (DATA.nodes || []).filter(n => n.kind !== 'layer');
   const realEdges = (DATA.edges || []).filter(e => e.kind !== 'contains');
-  const deg = {};
-  realEdges.forEach(e => {
-    deg[e.source] = (deg[e.source] || 0) + 1;
-    deg[e.target] = (deg[e.target] || 0) + 1;
-  });
 
-  let scopeIds, scopeEdges, badges = {}, badgeOrder = {}, flowEdges = [], chips = [], labelMode = 'always';
+  let scopeIds, scopeEdges, badges = {}, badgeOrder = {}, flowEdges = [];
+  const full = focusId === 'arch:full';
 
-  if (focusId === 'arch:full') {
-    setMeta('Full system', 'Every node that has at least one real relationship, in five layers. Hover a card to isolate its edges; hover an edge for its label.');
-    const wired = realNodes.filter(n => (deg[n.id] || 0) > 0);
-    scopeIds = new Set(wired.map(n => n.id));
-    scopeEdges = realEdges.filter(e => scopeIds.has(e.source) && scopeIds.has(e.target));
-    const hidden = realNodes.length - wired.length;
-    if (hidden > 0) chips.push(`${hidden} unwired node${hidden === 1 ? '' : 's'} hidden`);
-    labelMode = 'hover';
+  if (full) {
+    setMeta(DATA.system_name, DATA.summary);
+    scopeIds = new Set(realNodes.map(n => n.id));
+    scopeEdges = realEdges;
   } else {
-    const journey = journeys.find(j => j.id === focusId) || journeys[0];
-    if (!journey) {
-      setMeta('No journeys', 'Re-run /okad to author journeys.');
-      board.innerHTML = '<div class="empty">No journeys yet.</div>';
-      return;
-    }
-    setMeta(journey.name, journey.summary || 'This story’s slice of the system — numbered in journey order.');
+    const journey = journeys.find(j => j.id === focusId);
+    setMeta(journey.name, journey.summary);
     const steps = journeySteps(journey);
     const spine = new Set(steps.map(s => s.node_id).filter(id => nm[id]));
     /* context = 1-hop neighbors, but only edges touching the story spine —
@@ -1247,7 +1131,6 @@ function renderArchitecture() {
       if (hit) hit.flow = true;
       else flowEdges.push({ id: `flow:${i}`, source: a, target: b, kind: 'flow', label: '', flow: true });
     }
-    chips.push(`${steps.length} story steps`);
   }
 
   const nodes = [...scopeIds].map(id => {
@@ -1260,20 +1143,18 @@ function renderArchitecture() {
       cls: band,
       badgeOrder: badgeOrder[id],
       html: `${b ? `<span class="gstep">${b.join('·')}</span>` : ''}
-        <div class="kind">${esc(n.kind || 'node')}</div>
-        <div class="title">${esc(n.label || id)}</div>`,
+        <div class="title">${esc(n.label || id)}</div>
+        ${full ? '' : `<div class="kind">${esc(n.kind)}</div>`}`,
     };
   }).filter(Boolean);
   const edges = [...scopeEdges.map(e => ({ ...e })), ...flowEdges];
 
-  setLegend(archLegend(edges, chips));
-  board.innerHTML = '<div id="ghost"></div>';
-  const host = board.querySelector('#ghost');
-  drawLayeredGraph(host, {
-    bands, nodes, edges,
-    showLabels: labelMode,
-    onNode: id => showInspector(nm[id]),
-  });
+  setLegend(edgeLegend(edges));
+  if (!nodes.length) {
+    board.innerHTML = '<div class="empty">No screens, routes or modules were found. Run /okad in your coding agent to describe the system by hand.</div>';
+    return;
+  }
+  (full ? drawColumns : drawLayeredGraph)(board, { bands, nodes, edges });
 }
 
 /* ═══════════ Journeys / Requests / Data: sequence graphs ═══════════
@@ -1292,22 +1173,21 @@ function layerBands() {
 }
 function renderSequenceGraph(mode) {
   const nm = nodeMap();
-  let items = [], engine, listTitle;
+  let items = [], listTitle;
   if (mode === 'journeys') {
-    engine = 'Journey graph'; listTitle = 'User journeys';
+    listTitle = 'User journeys';
     items = (DATA.journeys || []).map(j => ({ id: j.id, name: j.name, summary: j.summary || '', _raw: j }));
   } else if (mode === 'requests') {
-    engine = 'Request graph'; listTitle = 'Request paths';
+    listTitle = 'Request paths';
     items = (DATA.requests || []).map(r => ({
       id: r.id, name: r.name,
       summary: `${r.method || ''} ${r.route || ''}`.trim() || r.summary || '',
       _raw: r,
     }));
   } else {
-    engine = 'Data flow graph'; listTitle = 'Data flows';
+    listTitle = 'Data flows';
     items = (DATA.data_flows || []).map(d => ({ id: d.id, name: d.name, summary: d.summary || d.shape || '', _raw: d }));
   }
-  useBoard(engine);
   sideTitle.textContent = listTitle;
   if (!items.length) {
     bindSide([]);
@@ -1318,7 +1198,10 @@ function renderSequenceGraph(mode) {
   if (!focusId || !items.find(i => i.id === focusId)) focusId = items[0].id;
   bindSide(items);
   const current = items.find(i => i.id === focusId)._raw;
-  setMeta(current.name, current.summary || `${current.method || ''} ${current.route || ''}`.trim() || current.shape || '');
+  const facts = mode === 'journeys' ? [current.actor && `Actor: ${current.actor}`]
+    : mode === 'requests' ? [`${current.method} ${current.route}`, (current.status || []).length && `returns ${current.status.join(', ')}`]
+    : [current.shape];
+  setMeta(current.name, [current.summary, facts.filter(Boolean).join(', ')].filter(Boolean).join('\n'));
 
   /* — the ordered sequence + per-node notes — */
   let seq = [];
@@ -1357,7 +1240,7 @@ function renderSequenceGraph(mode) {
     seen.add(key);
     const hit = structuralEdgeBetween(a, b);
     edges.push(hit
-      ? { id: `seq:${key}`, source: a, target: b, kind: hit.kind, label: hit.label || '', flow: true }
+      ? { id: `seq:${key}`, source: a, target: b, kind: hit.kind, label: hit.label || '', confidence: hit.confidence, flow: true }
       : { id: `seq:${key}`, source: a, target: b, kind: 'flow', label: '', flow: true });
   }
 
@@ -1368,34 +1251,25 @@ function renderSequenceGraph(mode) {
       id, band, cls: band,
       badgeOrder: stepNums[id][0] - 1,
       html: `<span class="gstep">${stepNums[id].join('·')}</span>
-        <div class="kind">${esc(n.kind || 'node')}</div>
         <div class="title">${esc(n.label || id)}</div>
-        ${noteOf[id] ? `<div class="gnote">${esc(noteOf[id])}</div>` : ''}`,
+        <div class="gnote">${esc(noteOf[id] || n.kind)}</div>`,
     };
   });
 
-  const chips = [`${seq.length} steps`];
-  if (current.actor) chips.push(`actor: ${current.actor}`);
-  if (current.method) chips.push(`${current.method} ${current.route || ''}`.trim());
-  if (current.status && current.status.length) chips.push(current.status.join(' / '));
-  if (current.shape) chips.push(current.shape.length > 64 ? current.shape.slice(0, 61) + '…' : current.shape);
-
-  setLegend(archLegend(edges, chips));
-  board.innerHTML = '<div id="ghost"></div>';
-  drawLayeredGraph(board.querySelector('#ghost'), {
-    bands: layerBands(), nodes, edges,
-    showLabels: 'always',
-    onNode: id => showInspector(nm[id]),
-  });
+  setLegend(edgeLegend(edges));
+  drawLayeredGraph(board, { bands: layerBands(), nodes, edges });
 }
 
 function render() {
-  inspector.classList.remove('open');
+  spotlight = null;
   syncHash();
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === view)));
-  if (view === 'agents') return renderAgents();
-  if (view === 'architecture') return renderArchitecture();
-  return renderSequenceGraph(view);
+  if (view === 'agents') renderAgents();
+  else if (view === 'architecture') renderArchitecture();
+  else renderSequenceGraph(view);
+  syncHash();
+  board.scrollTo(0, 0);
+  fit();
 }
 
 render();

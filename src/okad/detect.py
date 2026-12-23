@@ -3,112 +3,108 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+import os
+import stat
+import subprocess
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
-
 CODE_EXT = {
-    ".py",
-    ".ts",
-    ".tsx",
-    ".js",
-    ".jsx",
-    ".mjs",
-    ".cjs",
-    ".go",
-    ".rs",
-    ".java",
-    ".kt",
-    ".rb",
-    ".php",
-    ".cs",
-    ".swift",
-    ".vue",
-    ".svelte",
-}
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java",
+    ".kt", ".rb", ".php", ".cs", ".swift", ".vue", ".svelte",
+}  # fmt: skip
 DOC_EXT = {".md", ".mdx", ".txt", ".rst"}
+SCHEMA_EXT = {".sql", ".prisma"}
+CONFIG_NAMES = {"package.json", "tsconfig.json", "tsconfig.base.json", "jsconfig.json", "go.mod"}
 SKIP_DIRS = {
-    ".git",
-    "node_modules",
-    "dist",
-    "build",
-    ".next",
-    ".venv",
-    "venv",
-    "__pycache__",
-    ".tox",
-    "coverage",
-    ".okad",
-    "okad-out",
-    ".turbo",
-    "vendor",
-    "target",
-    ".idea",
-    ".vscode",
-}
-SENSITIVE_NAMES = {".env", ".env.local", "credentials.json", "secrets.yaml", "id_rsa"}
+    ".git", "node_modules", "dist", "build", ".next", ".venv", "venv", "__pycache__",
+    ".tox", "coverage", ".okad", "okad-out", ".turbo", "vendor", "target", ".idea", ".vscode",
+}  # fmt: skip
+SENSITIVE_NAMES = {"credentials.json", "secrets.yaml", "id_rsa"}
 
 
 def detect(root: Path) -> dict[str, Any]:
     root = root.resolve()
-    files: dict[str, list[str]] = {"code": [], "docs": []}
-    skipped_sensitive: list[str] = []
-    by_ext: dict[str, int] = defaultdict(int)
-    words = 0
+    files: dict[str, list[str]] = {"code": [], "docs": [], "schema": [], "config": []}
+    by_ext: Counter[str] = Counter()
+    skipped_sensitive = 0
+    size = 0
 
-    for path in root.rglob("*"):
-        if not path.is_file():
+    for rel in sorted(_git_files(root) or _walk_files(root)):
+        *dirs, name = rel.split("/")
+        if not SKIP_DIRS.isdisjoint(dirs):
             continue
-        if any(part in SKIP_DIRS for part in path.parts):
+        if name in SENSITIVE_NAMES or name.startswith(".env"):
+            skipped_sensitive += 1
             continue
-        if path.name in SENSITIVE_NAMES or path.name.startswith(".env"):
-            skipped_sensitive.append(str(path))
+        ext = os.path.splitext(name)[1].lower()
+        group = (
+            "code" if ext in CODE_EXT
+            else "docs" if ext in DOC_EXT
+            else "schema" if ext in SCHEMA_EXT
+            else "config" if name in CONFIG_NAMES
+            else None
+        )  # fmt: skip
+        if group is None:
             continue
-
-        ext = path.suffix.lower()
-        rel = str(path.relative_to(root))
-        if ext in CODE_EXT:
-            files["code"].append(rel)
+        try:
+            info = os.lstat(root / rel)
+        except OSError:
+            continue
+        # A symlink can point outside the project, so its target is never read.
+        if not stat.S_ISREG(info.st_mode):
+            continue
+        files[group].append(rel)
+        if group in ("code", "docs"):
             by_ext[ext] += 1
-            words += _rough_words(path)
-        elif ext in DOC_EXT:
-            files["docs"].append(rel)
-            by_ext[ext] += 1
-            words += _rough_words(path)
+            size += info.st_size
 
     return {
         "scan_root": str(root),
         "total_files": len(files["code"]) + len(files["docs"]),
-        "total_words": words,
+        "approx_tokens": size // 4,
         "files": files,
-        "by_ext": dict(sorted(by_ext.items(), key=lambda x: -x[1])),
-        "skipped_sensitive": len(skipped_sensitive),
+        "by_ext": dict(by_ext.most_common()),
+        "skipped_sensitive": skipped_sensitive,
     }
 
 
-def _rough_words(path: Path) -> int:
+def _git_files(root: Path) -> list[str]:
+    """Tracked and untracked files minus .gitignore; empty when git cannot help."""
+    # A scanned repo's own git config can name programs to run, so those are switched off.
+    cmd = [
+        "git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+        "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+    ]  # fmt: skip
     try:
-        text = path.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
-        return 0
-    return max(1, len(text.split()))
+        done = subprocess.run(cmd, capture_output=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if done.returncode != 0:
+        return []
+    return list({os.fsdecode(p) for p in done.stdout.split(b"\0") if p})
+
+
+def _walk_files(root: Path) -> list[str]:
+    found: list[str] = []
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        base = Path(folder).relative_to(root)
+        found.extend((base / n).as_posix() for n in names)
+    return found
 
 
 def summarize_detect(result: dict[str, Any]) -> str:
-    lines = [
-        f"Corpus: {result['total_files']} files · ~{result['total_words']:,} words",
-        f"  code:  {len(result['files']['code'])} files",
-        f"  docs:  {len(result['files']['docs'])} files",
-    ]
-    if result.get("by_ext"):
-        top = ", ".join(f"{k}×{v}" for k, v in list(result["by_ext"].items())[:8])
-        lines.append(f"  top:   {top}")
-    if result.get("skipped_sensitive"):
+    code, docs = len(result["files"]["code"]), len(result["files"]["docs"])
+    lines = [f"Corpus: {code} code + {docs} doc files (~{result['approx_tokens']:,} tokens raw)"]
+    if result["by_ext"]:
+        lines.append("  top: " + ", ".join(f"{k} {v}" for k, v in list(result["by_ext"].items())[:6]))
+    if result["skipped_sensitive"]:
         lines.append(f"  skipped sensitive: {result['skipped_sensitive']}")
     return "\n".join(lines)
 
 
 def write_detect(result: dict[str, Any], out: Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    out.write_text(json.dumps(result, separators=(",", ":")), encoding="utf-8")

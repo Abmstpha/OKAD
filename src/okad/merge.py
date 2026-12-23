@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
+from dataclasses import replace
 from difflib import get_close_matches
 from pathlib import Path
 from typing import Any, get_args
@@ -33,7 +35,7 @@ def load_story(path: Path) -> StoryGraph:
 
 def save_story(graph: StoryGraph, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(graph.to_dict(), indent=2), encoding="utf-8")
+    path.write_text(json.dumps(graph.to_dict(), separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
 
 _NODE_KINDS = set(get_args(NodeKind))
@@ -58,11 +60,10 @@ def _coerce(value: Any, allowed: set[str], default: str, warnings: list[str], wh
 
 def merge_story(skeleton: StoryGraph, story: dict[str, Any]) -> StoryGraph:
     """Validate and merge LLM story output onto the structural skeleton."""
-    nodes: dict[str, Node] = {n.id: n for n in skeleton.nodes}
-    edges: dict[str, Edge] = {e.id: e for e in skeleton.edges}
+    nodes: dict[str, Node] = {}
     warnings: list[str] = []
 
-    for raw in story.get("nodes", []):
+    for raw in story.get("nodes") or []:
         nid = str(raw.get("id") or "").strip()
         if not nid:
             continue
@@ -77,7 +78,10 @@ def merge_story(skeleton: StoryGraph, story: dict[str, Any]) -> StoryGraph:
         )
         nodes[nid] = node
 
-    for raw in story.get("edges", []):
+    authored = set(nodes)
+    edges = _add_skeleton(skeleton, nodes)
+
+    for raw in story.get("edges") or []:
         src, tgt = raw.get("source"), raw.get("target")
         if not src or not tgt:
             continue
@@ -93,12 +97,12 @@ def merge_story(skeleton: StoryGraph, story: dict[str, Any]) -> StoryGraph:
         )
 
     journeys: list[Journey] = []
-    for raw in story.get("journeys", []):
+    for raw in story.get("journeys") or []:
         steps = [
             JourneyStep(node_id=str(s.get("node_id") or s), note=str(s.get("note") or ""))
             if isinstance(s, dict)
             else JourneyStep(node_id=str(s))
-            for s in raw.get("steps", [])
+            for s in (raw.get("steps") or [])
         ]
         journeys.append(
             Journey(
@@ -111,7 +115,7 @@ def merge_story(skeleton: StoryGraph, story: dict[str, Any]) -> StoryGraph:
         )
 
     requests: list[RequestPath] = []
-    for raw in story.get("requests", []):
+    for raw in story.get("requests") or []:
         requests.append(
             RequestPath(
                 id=str(raw.get("id") or _slug(raw.get("name", "request"))),
@@ -119,13 +123,13 @@ def merge_story(skeleton: StoryGraph, story: dict[str, Any]) -> StoryGraph:
                 method=str(raw.get("method") or "GET").upper(),
                 route=str(raw.get("route") or "/"),
                 summary=str(raw.get("summary") or ""),
-                steps=[str(s) for s in raw.get("steps", [])],
-                status=[str(s) for s in raw.get("status", [])],
+                steps=[str(s) for s in (raw.get("steps") or [])],
+                status=[str(s) for s in (raw.get("status") or [])],
             )
         )
 
     data_flows: list[DataFlow] = []
-    for raw in story.get("data_flows", []):
+    for raw in story.get("data_flows") or []:
         data_flows.append(
             DataFlow(
                 id=str(raw.get("id") or _slug(raw.get("name", "flow"))),
@@ -133,7 +137,7 @@ def merge_story(skeleton: StoryGraph, story: dict[str, Any]) -> StoryGraph:
                 summary=str(raw.get("summary") or ""),
                 origin=str(raw.get("origin") or ""),
                 destination=str(raw.get("destination") or ""),
-                through=[str(s) for s in raw.get("through", [])],
+                through=[str(s) for s in (raw.get("through") or [])],
                 shape=str(raw.get("shape") or ""),
             )
         )
@@ -177,17 +181,16 @@ def merge_story(skeleton: StoryGraph, story: dict[str, Any]) -> StoryGraph:
             )
         )
 
-    # Ensure journey/request/data nodes exist as references when missing
-    for j in journeys:
-        for step in j.steps:
-            if step.node_id not in nodes:
-                nodes[step.node_id] = Node(
-                    id=step.node_id,
-                    label=_human(step.node_id),
-                    kind="action",
-                    layer="experience",
-                    summary=step.note or "Journey step",
-                )
+    used = {s.node_id for j in journeys for s in j.steps}
+    used |= {s for r in requests for s in r.steps}
+    used |= {s for d in data_flows for s in (d.origin, *d.through, d.destination) if s}
+    for missing in sorted(used - nodes.keys()):
+        warnings.append(f"story step {missing!r} is not a node; added a placeholder")
+        nodes[missing] = Node(id=missing, label=_human(missing), kind="action", layer="experience")
+    for e in edges.values():
+        for end in (e.source, e.target):
+            if end not in nodes:
+                warnings.append(f"edge {e.id}: {end!r} is not a node; edge dropped")
 
     graph = StoryGraph(
         system_name=str(story.get("system_name") or skeleton.system_name),
@@ -212,50 +215,51 @@ def merge_story(skeleton: StoryGraph, story: dict[str, Any]) -> StoryGraph:
         },
     )
     graph.prune_orphan_edges()
-    return _elegance_cap(graph)
+    return _elegance_cap(graph, authored | used)
 
 
-def _elegance_cap(graph: StoryGraph, max_nodes: int = 60) -> StoryGraph:
-    """Hard cap so viz stays readable — keep journeys/requests/data hubs first."""
+def _add_skeleton(skeleton: StoryGraph, nodes: dict[str, Node]) -> dict[str, Edge]:
+    """Fill in skeleton nodes the story did not cover, and return the skeleton edges to keep.
+
+    When exactly one authored node describes the same file and layer, it takes over the
+    skeleton node's edges. When several do, the story is the more precise account.
+    """
+    covers: dict[tuple[str, str], list[str]] = {}
+    for n in nodes.values():
+        if n.source:
+            covers.setdefault((_file(n.source), n.layer), []).append(n.id)
+    alias: dict[str, str] = {}
+    for n in skeleton.nodes:
+        same = covers.get((_file(n.source), n.layer), []) if n.source else []
+        if n.id in nodes:
+            alias[n.id] = n.id
+        elif not same:
+            alias[n.id] = n.id
+            nodes[n.id] = n
+        elif len(same) == 1:
+            alias[n.id] = same[0]
+    edges = {}
+    for e in skeleton.edges:
+        source, target = alias.get(e.source), alias.get(e.target)
+        if source and target and source != target:
+            edges[f"{source}>{target}"] = replace(e, id=f"{source}>{target}", source=source, target=target)
+    return edges
+
+
+def _file(source: str) -> str:
+    return re.sub(r":[\d:-]+$", "", source).removeprefix("./")
+
+
+def _elegance_cap(graph: StoryGraph, protected: set[str], max_nodes: int = 60) -> StoryGraph:
+    """Keep the map readable. What the story says always outranks what the skeleton guessed."""
     if len(graph.nodes) <= max_nodes:
         return graph
-
-    priority: dict[str, int] = {}
-    for n in graph.nodes:
-        score = 0
-        if n.kind == "layer":
-            score = 1000
-        elif n.kind in {"journey", "screen", "route"}:
-            score = 100
-        elif n.kind in {"handler", "service"}:
-            score = 80
-        elif n.kind in {"store", "entity"}:
-            score = 70
-        else:
-            score = 40
-        # Boost if referenced by journeys/requests/flows
-        for j in graph.journeys:
-            if any(s.node_id == n.id for s in j.steps):
-                score += 50
-        for r in graph.requests:
-            if n.id in r.steps or n.label in (r.name, r.route):
-                score += 40
-        for d in graph.data_flows:
-            if n.id in {d.origin, d.destination, *d.through}:
-                score += 40
-        priority[n.id] = score
-
-    ranked = sorted(graph.nodes, key=lambda n: (-priority.get(n.id, 0), n.label))
-    keep = {n.id for n in ranked[:max_nodes]}
+    links = Counter(end for e in graph.edges for end in (e.source, e.target))
+    ranked = sorted(graph.nodes, key=lambda n: (n.id not in protected, -links[n.id], n.id))
+    keep = {n.id for n in ranked[: max(max_nodes, len(protected))]}
+    graph.meta["hidden_nodes"] = len(graph.nodes) - len(keep)
     graph.nodes = [n for n in graph.nodes if n.id in keep]
-    graph.edges = [e for e in graph.edges if e.source in keep and e.target in keep]
-    for j in graph.journeys:
-        j.steps = [s for s in j.steps if s.node_id in keep]
-    for r in graph.requests:
-        r.steps = [s for s in r.steps if s in keep]
-    for d in graph.data_flows:
-        d.through = [s for s in d.through if s in keep]
-    graph.meta["capped"] = True
+    graph.prune_orphan_edges()
     graph.meta["node_count"] = len(graph.nodes)
     graph.meta["edge_count"] = len(graph.edges)
     return graph

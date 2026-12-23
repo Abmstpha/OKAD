@@ -51,46 +51,52 @@ Defined in `src/okad/model.py`:
 
 | Stage | Cap | Why |
 |-------|-----|-----|
-| Skeleton per layer | ~24 | Avoid milky-way seeds |
+| Skeleton | 12 screens, 16 routes, 16 services, 18 data, 10 outside | Most connected parts win; routes and screens are grouped, not cut |
+| Links per skeleton node | 8 | Closest and strongest first |
 | Final story nodes | ~60 | Viz stays readable |
 | Journeys | aim 3–7 | Narrative focus |
 | Request paths | aim 5–15 | Cover the real API surface |
 | Data flows | aim 3–8 | Show movement, not schema dump |
 
-Priority when capping: nodes referenced by journeys / requests / data flows win.
+Priority when capping: everything the story authored or references stays, then skeleton nodes by number of links.
 
 ## Confidence
 
 | Value | Meaning |
 |-------|---------|
-| `extracted` | Evidenced in code (route decorator, file-based route, …) |
-| `inferred` | Strongly suggested by structure / naming / call patterns |
+| `extracted` | Read directly in the file (import, URL, SQL, route decorator, …) |
+| `inferred` | Reached through other files, or suggested by the model |
 | `ambiguous` | Plausible but unsure — still useful, marked honestly |
+
+## How links are found
+
+`deps.py` reads each file as text and records its imports, routes, URLs, table names and SDKs.
+`extract.py` picks the nodes, then walks imports outward from each one and stops at the next node,
+so a link that passes through helper files is drawn end to end.
+
+- **Shared route files** are split into statements, so each route only gets what its handler uses.
+- **Index files** that re-export are looked through to the file that defines the name.
+- **Common distant targets** (reached by a third of the map) are left out: they say nothing about one node.
+
+This is pattern matching, not a compiler. Dynamic imports, dependency injection and URLs built at
+runtime can be missed. The model can add those as `inferred`.
 
 ## Viz views
 
-`story.html` ships a **deterministic graph engine — zero libraries**. Nodes are HTML
-cards; edges are one SVG overlay of orthogonal (taxi) routes with per-gap channel
-tracks, port spreading, rounded corners, arrowheads, and kind-colored labels.
-Layout is custom and reproducible: layer bands + barycenter ordering for the
-architecture, an org-chart with a labeled relation corridor for agents.
+`story.html` ships its own deterministic layout with **zero libraries** and no network access.
+Nodes are HTML cards; links are one SVG overlay. Each link starts at a knot and ends in an arrow,
+its colour is the kind of link, and dashes always mean "inferred".
 
-1. **Agents & tools** — org graph: system → orchestrator columns → subagent stacks,
-   tools as chips, flow-order badges, cross-agent relations routed through a labeled
-   corridor above the orchestrator row
-2. **Architecture** — journey-scoped layered graph by default (story spine numbered,
-   inferred steps dashed, context limited to 1-hop edges that touch the spine);
-   "Full system" shows every wired node and hides isolated ones with a count chip
-3. **Data flow** — pipeline cards
-4. **Journeys / Requests** — vertical story rails
+1. **System** — one column per layer, read left to right, or the part of it one journey uses
+2. **Journeys / Requests / Data flow** — numbered steps across layer bands
+3. **Agents** — system, orchestrators, subagents, their order and tools
 
-Views are deep-linkable: `story.html#architecture/j-<id>`, `#agents`, `#requests/…`.
-Hovering a card isolates its neighborhood; hovering an edge reveals its label.
-Story schema `version` is `2` when agents are supported. 
+Empty views are hidden. Views have their own links: `story.html#architecture/j-<id>`, `#requests/…`.
 
 ## Extension points
 
-- `extract.py` — add framework signals **without** removing caps  
+- `deps.py` — add languages, frameworks and services  
+- `extract.py` — change what becomes a node, **without** removing caps  
 - `viz.py` — new view tabs, keep self-contained HTML  
 - `skill/SKILL.md` — improve agent authoring instructions  
 - `merge.py` — validation / normalization of drafts  
