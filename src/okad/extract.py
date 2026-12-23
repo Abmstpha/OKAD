@@ -276,10 +276,15 @@ def _links(
     screen_match = _PathIndex({n: p for n, p in paths_of.items() if n.startswith("screen:")})
     declared = {f: {tables[t.lower()] for t in x.defines if t.lower() in tables} for f, x in facts.items() if x.defines}
     found: dict[_Link, tuple[int, int]] = {}
-    bases = sorted({base for f in facts.values() for base in f.bases})
 
-    def based(call: str) -> list[str]:
-        """The route behind a path that a client completes with its base, when only one fits."""
+    def based(call: str, rel: str) -> list[str]:
+        """The route behind a path that a client completes with its base, when only one fits.
+
+        The base must come from this file or one it imports: another client may talk to another site.
+        """
+        near = {rel.split("#")[0], *facts[rel].imports}
+        near |= {target for f in near if f in facts for target, _ in facts[f].reexports}
+        bases = {base for f in near if f in facts for base in facts[f].bases}
         fits = {target for base in bases for target in route_match.find(base + call)}
         return list(fits) if len(fits) == 1 else []
 
@@ -297,7 +302,7 @@ def _links(
                 for rel in layer:
                     f = facts[rel]
                     for call in f.calls:
-                        for target in route_match.find(call) or (based(call) if call in f.client_calls else ()):
+                        for target in route_match.find(call) or (based(call, rel) if call in f.client_calls else ()):
                             link(nid, target, "calls", hops)
                     if nid.startswith("screen:"):
                         for path in f.navigates:

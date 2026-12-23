@@ -573,6 +573,9 @@ SHOP_HELPER = {
 }
 
 
+OLD_HELPER = "export const old = (path: string) => fetch(`/v1${path}`);\n"
+
+
 def _calls(graph: StoryGraph, source: str = "screen:/cart") -> list[str]:
     return sorted(target for start, kind, target in _links(graph) if start == source and kind == "calls")
 
@@ -604,7 +607,7 @@ def test_a_client_with_a_base_url_reaches_its_routes(tmp_path: Path) -> None:
         {"src/app/cart/page.tsx": 'export default function Page() { return <Cart add={() => shopApi("POST", "https://pay.example/carts")} /> }\n'},
         {"src/app/cart/page.tsx": 'export default function Page() { return <Cart add={() => fetch("/carts")} /> }\n'},
         {
-            "src/lib/old.ts": "export const old = (path: string) => fetch(`/v1${path}`);\n",
+            "src/lib/shop-api.ts": SHOP_HELPER["src/lib/shop-api.ts"] + OLD_HELPER,
             "src/app/v1/carts/route.ts": "export async function POST() {}\n",
         },
     ],
@@ -613,6 +616,39 @@ def test_a_client_with_a_base_url_reaches_its_routes(tmp_path: Path) -> None:
 def test_a_call_is_not_linked_on_a_guess(tmp_path: Path, change: dict[str, str]) -> None:
     graph = _project(tmp_path, {**SHOP_HELPER, **change})
     assert not [target for target in _calls(graph) if target.endswith("/carts")]
+
+
+def test_the_base_of_a_helper_the_page_does_not_use_is_ignored(tmp_path: Path) -> None:
+    old = {"src/lib/old.ts": OLD_HELPER, "src/app/v1/carts/route.ts": "export async function POST() {}\n"}
+    assert "route:POST:/api/carts" in _calls(_project(tmp_path, {**SHOP_HELPER, **old}))
+
+
+PAY_PAGE = 'import { pay } from "@/lib/pay";\nexport default function Page() { return <Pay go={pay} /> }\n'
+
+
+@pytest.mark.parametrize(
+    "pay",
+    [
+        "const payApi = (verb: string, path: string) => fetch(`https://pay.example${path}`, { method: verb });\n"
+        'export const pay = () => payApi("POST", "/carts");\n',
+        'const client = axios.create({ baseURL: "https://pay.example" });\nexport const pay = () => client.post("/carts");\n',
+        'const http = axios.create({ baseURL: process.env.PAY_URL });\nexport const pay = () => http.post("/carts");\n',
+        'import { user } from "./session";\nexport const pay = () => payClient.post("/carts", user);\n',
+    ],
+    ids=["own helper", "other site", "environment", "helper further away"],
+)
+def test_a_client_that_does_not_use_the_helper_gets_no_base(tmp_path: Path, pay: str) -> None:
+    session = 'import { shopApi } from "./shop-api";\nexport const user = () => shopApi("GET", "/stock");\n'
+    graph = _project(tmp_path, {**SHOP_HELPER, "src/app/pay/page.tsx": PAY_PAGE, "src/lib/pay.ts": pay, "src/lib/session.ts": session})
+    assert "route:POST:/api/carts" not in _calls(graph, "screen:/pay")
+    assert "route:POST:/api/carts" in _calls(graph)
+
+
+@pytest.mark.parametrize("index", ['export * from "./shop-api";\n', 'export { shopApi } from "./shop-api";\n'])
+def test_the_helper_can_come_through_an_index_file(tmp_path: Path, index: str) -> None:
+    pay = 'import { shopApi } from "@/lib";\nexport const pay = () => shopApi("POST", "/carts");\n'
+    graph = _project(tmp_path, {**SHOP_HELPER, "src/app/pay/page.tsx": PAY_PAGE, "src/lib/pay.ts": pay, "src/lib/index.ts": index})
+    assert _calls(graph, "screen:/pay") == ["route:POST:/api/carts"]
 
 
 def test_a_path_written_in_full_still_wins(tmp_path: Path) -> None:
