@@ -137,6 +137,23 @@ def test_rust_modules(tmp_path: Path) -> None:
     assert facts["src/solver/ipm.rs"].services == {"Redis"}
 
 
+def test_rust_workspace(tmp_path: Path) -> None:
+    files = {
+        "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n\n[package]\nedition = "2021"\nname = "shop"\n',
+        "crates/cone-math/Cargo.toml": '[package]\nname = "cone-math"\n\n[[bin]]\nname = "other"\n',
+        "crates/cone-math/src/lib.rs": "pub mod soc;\n",
+        "crates/cone-math/src/soc.rs": "pub fn project() {}\n",
+        "src/lib.rs": "pub mod cart;\n",
+        "src/cart.rs": "use cone_math::{soc::project, Cone};\nuse redis::Client;\nuse other::Thing;\n",
+        "src/main.rs": "use shop::cart::Cart;\n",
+    }
+    _project(tmp_path, files)
+    facts, _ = scan(tmp_path, detect(tmp_path))
+    assert facts["src/cart.rs"].imports == {"crates/cone-math/src/lib.rs", "crates/cone-math/src/soc.rs"}
+    assert facts["src/cart.rs"].services == {"Redis"}
+    assert facts["src/main.rs"].imports == {"src/cart.rs"}
+
+
 def test_a_few_plain_scripts_still_make_a_map(tmp_path: Path) -> None:
     graph = _project(tmp_path, {"run.py": "import steps\n\ndef main():\n    steps.go()\n", "steps.py": "def go():\n    pass\n"})
     assert ("service:run.py", "depends_on", "service:steps.py") in _links(graph)

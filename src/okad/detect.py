@@ -16,7 +16,7 @@ CODE_EXT = {
 }  # fmt: skip
 DOC_EXT = {".md", ".mdx", ".txt", ".rst"}
 SCHEMA_EXT = {".sql", ".prisma"}
-CONFIG_NAMES = {"package.json", "tsconfig.json", "tsconfig.base.json", "jsconfig.json", "go.mod"}
+CONFIG_NAMES = {"package.json", "tsconfig.json", "tsconfig.base.json", "jsconfig.json", "go.mod", "Cargo.toml"}
 SKIP_DIRS = {
     ".git", "node_modules", "dist", "build", ".next", ".venv", "venv", "__pycache__",
     ".tox", "coverage", ".okad", "okad-out", ".turbo", "vendor", "target", ".idea", ".vscode",

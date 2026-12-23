@@ -38,6 +38,7 @@ _RB_REQUIRE = re.compile(r"""^\s*require(?:_relative)?\s*\(?['"]([^'"\n]+)['"]""
 _RS_MOD = re.compile(r"^[ \t]*(?:pub(?:\([^)\n]*\))?\s+)?mod\s+(\w+)\s*;", re.MULTILINE)
 _RS_USE = re.compile(r"^([ \t]*)(?:pub(?:\([^)\n]*\))?\s+)?use\s+([^;]+)", re.MULTILINE)
 _RS_ITEM = re.compile(r"([^{},]*)([{},])")
+_CARGO_NAME = re.compile(r'^\[package\][ \t]*\n(?:(?!\[)[^\n]*\n)*?name\s*=\s*"([^"\n]+)"', re.MULTILINE)
 
 # `x.get("/path"` is a route when x is a router and an outgoing call when x is an HTTP client.
 _VERB_CALL = re.compile(
@@ -410,6 +411,7 @@ class Resolver:
         self.packages: dict[str, str] = {}
         self.aliases: list[tuple[str, str, str]] = []  # (config dir, alias prefix, target dir)
         self.go_modules: list[tuple[str, str]] = []
+        self.crates: dict[str, str] = {}
         for rel, text in configs.items():
             folder, name = posixpath.split(rel)
             if name == "package.json":
@@ -418,6 +420,9 @@ class Resolver:
             elif name == "go.mod":
                 if m := re.search(r"^module\s+(\S+)", text, re.MULTILINE):
                     self.go_modules.append((m[1], folder))
+            elif name == "Cargo.toml":
+                if m := _CARGO_NAME.search(text):
+                    self.crates[m[1].replace("-", "_")] = folder
             else:
                 base = m[1] if (m := re.search(r'"baseUrl"\s*:\s*"([^"]+)"', text)) else "."
                 for alias, target in re.findall(r'"([^"\s]+?)\*"\s*:\s*\[\s*"([^"]*?)\*"', text):
@@ -448,7 +453,7 @@ class Resolver:
         elif ext == ".rs":
             for path in _rust_paths(text):
                 head = path.split("::", 1)[0]
-                if head in ("crate", "self", "super"):
+                if head in ("crate", "self", "super") or head in self.crates:
                     hit = self._rust(rel, path)
                     yield path, [hit] if hit else []
                 else:
@@ -532,13 +537,17 @@ class Resolver:
         return []
 
     def _rust(self, rel: str, path: str) -> str | None:
-        """Follow a `crate::`, `self::` or `super::` path down to the last module that has a file."""
+        """Follow a path that starts in this project down to the last module that has a file."""
         folder, name = posixpath.split(rel)
         in_src = "src/" in rel
         root = rel[: rel.rfind("src/") + 3] if in_src else folder
         home = rel[:-3] if in_src and name not in ("mod.rs", "lib.rs", "main.rs") else folder
-        module, hit = root if path.startswith("crate::") else home, None
-        for step in path.split("::"):
+        steps = path.split("::")
+        module, hit = root if steps[0] == "crate" else home, None
+        if steps[0] in self.crates:
+            module = posixpath.join(self.crates[steps.pop(0)], "src")
+            hit = self._rust_file(f"{module}/lib")
+        for step in steps:
             if step == "super":
                 module = module if module == root else posixpath.dirname(module)
                 hit = self._rust_file(module)
