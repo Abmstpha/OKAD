@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from okad.deps import reach, reverse
+from okad.deps import reach, reverse, scan
 from okad.detect import detect
 from okad.extract import extract_skeleton, skeleton_brief, write_skeleton
 from okad.merge import merge_story
@@ -107,6 +107,34 @@ def test_other_languages(tmp_path: Path) -> None:
     assert ("route:GET:/items", "depends_on", "service:internal/orderservice/service.go") in links
     assert ("service:internal/orderservice/service.go", "calls", "external:Redis") in links
     assert ("route:GET:/v1/stock", "depends_on", "service:java/com/shop/stock/StockService.java") in links
+
+
+def test_rust_modules(tmp_path: Path) -> None:
+    files = {
+        "src/main.rs": "mod linalg;\nmod solver;\nmod gen {\n    pub mod table;\n}\nuse crate::{\n    linalg::{self, ldl as factor},\n    solver::ipm::{Ipm, Status},\n};\n",
+        "src/error.rs": "pub struct Error;\n",
+        "src/linalg/mod.rs": "pub mod ldl;\npub(crate) mod error;\n",
+        "src/linalg/error.rs": "use crate::Unknown;\n",
+        "src/linalg/ldl.rs": "use super::error::Error;\n#[cfg(test)]\nmod tests {\n    use super::*;\n}\n",
+        "src/solver.rs": "pub mod ipm;\nuse self::step::Step;\nuse crate::gen::table::Row;\n",
+        "src/solver/ipm.rs": "use super::super::linalg::ldl;\nuse super::{step::Step, Settings};\npub use redis::{Client, Commands};\n",
+        "src/solver/step.rs": "use super::super::super::nothing;\nuse crate::{;\n",
+        "src/gen/table.rs": "pub struct Row;\n",
+    }
+    _project(tmp_path, files)
+    facts, _ = scan(tmp_path, detect(tmp_path))
+    assert {f: sorted(x.imports) for f, x in facts.items()} == {
+        "src/main.rs": ["src/linalg/ldl.rs", "src/linalg/mod.rs", "src/solver.rs", "src/solver/ipm.rs"],
+        "src/error.rs": [],
+        "src/linalg/mod.rs": ["src/linalg/error.rs", "src/linalg/ldl.rs"],
+        "src/linalg/error.rs": [],
+        "src/linalg/ldl.rs": ["src/linalg/error.rs"],
+        "src/solver.rs": ["src/gen/table.rs", "src/solver/ipm.rs", "src/solver/step.rs"],
+        "src/solver/ipm.rs": ["src/linalg/ldl.rs", "src/solver.rs", "src/solver/step.rs"],
+        "src/solver/step.rs": [],
+        "src/gen/table.rs": [],
+    }
+    assert facts["src/solver/ipm.rs"].services == {"Redis"}
 
 
 def test_a_few_plain_scripts_still_make_a_map(tmp_path: Path) -> None:

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 MAX_BYTES = 600_000
+MAX_PREFIX = 200
 
 JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte")
 VERBS = "get|post|put|patch|delete"
@@ -34,8 +35,9 @@ _GO_BLOCK = re.compile(r"^import\s*(?:\(([^)]*)\)|[\w.]*\s*(\"[^\"\n]+\"))", re.
 _JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+)", re.MULTILINE)
 _PHP_USE = re.compile(r"^\s*use\s+([\w\\]+)", re.MULTILINE)
 _RB_REQUIRE = re.compile(r"""^\s*require(?:_relative)?\s*\(?['"]([^'"\n]+)['"]""", re.MULTILINE)
-_RS_USE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+crate::([\w:]+)|mod\s+(\w+)\s*;)", re.MULTILINE)
-_RS_EXTERN = re.compile(r"^\s*use\s+(\w+)", re.MULTILINE)
+_RS_MOD = re.compile(r"^[ \t]*(?:pub(?:\([^)\n]*\))?\s+)?mod\s+(\w+)\s*;", re.MULTILINE)
+_RS_USE = re.compile(r"^([ \t]*)(?:pub(?:\([^)\n]*\))?\s+)?use\s+([^;]+)", re.MULTILINE)
+_RS_ITEM = re.compile(r"([^{},]*)([{},])")
 
 # `x.get("/path"` is a route when x is a router and an outgoing call when x is an HTTP client.
 _VERB_CALL = re.compile(
@@ -444,11 +446,13 @@ class Resolver:
                 here = posixpath.normpath(posixpath.join(posixpath.dirname(rel), spec))
                 yield spec, [f"{here}.rb"] if f"{here}.rb" in self.files else []
         elif ext == ".rs":
-            for used, mod in _RS_USE.findall(text):
-                hit = self._rust(rel, used.split("::") if used else [mod])
-                yield used or mod, [hit] if hit else []
-            for spec in _RS_EXTERN.findall(text):
-                yield spec, []
+            for path in _rust_paths(text):
+                head = path.split("::", 1)[0]
+                if head in ("crate", "self", "super"):
+                    hit = self._rust(rel, path)
+                    yield path, [hit] if hit else []
+                else:
+                    yield head, []
 
     def _js_file(self, base: str) -> str | None:
         base = posixpath.normpath(base)
@@ -527,14 +531,51 @@ class Resolver:
                 return [hit]
         return []
 
-    def _rust(self, rel: str, parts: list[str]) -> str | None:
-        folder = posixpath.dirname(rel)
-        source = rel[: rel.rfind("src/") + 4] if "src/" in rel else folder
-        for base in (posixpath.join(source, *parts[:n]) for n in range(len(parts), 0, -1)):
-            for candidate in (f"{base}.rs", f"{base}/mod.rs"):
-                if candidate in self.files:
-                    return candidate
-        return None
+    def _rust(self, rel: str, path: str) -> str | None:
+        """Follow a `crate::`, `self::` or `super::` path down to the last module that has a file."""
+        folder, name = posixpath.split(rel)
+        in_src = "src/" in rel
+        root = rel[: rel.rfind("src/") + 3] if in_src else folder
+        home = rel[:-3] if in_src and name not in ("mod.rs", "lib.rs", "main.rs") else folder
+        module, hit = root if path.startswith("crate::") else home, None
+        for step in path.split("::"):
+            if step == "super":
+                module = module if module == root else posixpath.dirname(module)
+                hit = self._rust_file(module)
+            elif step not in ("crate", "self"):
+                module = posixpath.join(module, step)
+                found = self._rust_file(module)
+                if not found and module not in self.by_dir:
+                    break
+                hit = found or hit
+        return hit
+
+    def _rust_file(self, module: str) -> str | None:
+        return next((f for f in (f"{module}.rs", f"{module}/mod.rs") if f in self.files), None)
+
+
+def _rust_paths(text: str) -> Iterator[str]:
+    """Paths named by `mod` and `use`. An indented `super` is this same file, as in `mod tests`."""
+    for name in _RS_MOD.findall(text):
+        yield f"self::{name}"
+    for indent, clause in _RS_USE.findall(text):
+        for path in _ungroup(clause):
+            if not (indent and path.startswith(("self::", "super::"))):
+                yield path
+
+
+def _ungroup(clause: str) -> Iterator[str]:
+    """`a::{b, c::d as e}` gives `a::b` and `a::c::d`."""
+    prefixes = [""]
+    for item, mark in _RS_ITEM.findall(clause + ","):
+        name = item.split()[0] if item.strip() else ""
+        path = prefixes[-1] + name
+        if mark == "{":
+            prefixes.append(path[:MAX_PREFIX])
+        elif name:
+            yield path
+        if mark == "}" and len(prefixes) > 1:
+            prefixes.pop()
 
 
 def _ancestors(folder: str) -> Iterator[str]:
