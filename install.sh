@@ -4,8 +4,11 @@
 #   curl -fsSL https://raw.githubusercontent.com/Abmstpha/OKAD/main/install.sh | bash
 # Or:
 #   ./install.sh
+# For the unreleased version on GitHub:
+#   ./install.sh --github        (or: curl ... | bash -s -- --github)
 set -euo pipefail
 
+SOURCE="okad"
 export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
 
 die() {
@@ -17,13 +20,13 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 install_with_uv() {
   echo "→ installing okad with uv tool…"
-  uv tool install --force okad
+  uv tool install --force "${SOURCE}"
 }
 
 install_with_pipx() {
   echo "→ installing okad with pipx (pip backend)…"
   # --backend pip avoids pipx requiring a brand-new uv (common Homebrew trap)
-  pipx install --force --backend pip okad
+  pipx install --force --backend pip "${SOURCE}"
 }
 
 ensure_pipx() {
@@ -43,6 +46,12 @@ ensure_pipx() {
 }
 
 main() {
+  case "${1:-}" in
+    "") ;;
+    --github) SOURCE="git+https://github.com/Abmstpha/OKAD" ;;
+    *) die "unknown option: $1" ;;
+  esac
+
   if have uv; then
     install_with_uv
   else
