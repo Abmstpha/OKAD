@@ -107,10 +107,18 @@ _TABLE_DEFS = (
     re.compile(r"""\b(?:pg|mysql|sqlite)Table\(\s*['"`](\w+)['"`]"""),
     re.compile(r"""__tablename__\s*=\s*['"](\w+)['"]"""),
 )
-_TABLE_DROP = re.compile(r"\bdrop\s+table\s+(?:if\s+exists\s+)?([^;]+)", re.IGNORECASE)
-_SQL_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.DOTALL)
+_SQL_NAME = r"""[\w."`\[\]$]+"""
+_TABLE_CHANGE = re.compile(
+    _TABLE_DEFS[0].pattern
+    + rf"""|\bdrop\s+table\s+(?:if\s+exists\s+)?(?P<dropped>{_SQL_NAME}(?:\s*,\s*{_SQL_NAME})*)"""
+    + rf"""|\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?P<old>{_SQL_NAME})\s+rename\s+to\s+(?P<new>{_SQL_NAME})""",
+    re.IGNORECASE,
+)
+# An unclosed quote or comment matches as `open`, and is left as it is.
+_SQL_ASIDE = re.compile(r"""--[^\n]*|/\*.*?(?:\*/|(?P<open>\Z))|'(?:[^'\\]|\\.)*(?:'|(?P<open_text>\Z))""", re.DOTALL)
 _SQL_DOWN = re.compile(r"^--\s*(?:\+goose\s+down|\+migrate\s+down|migrate:down)\b", re.IGNORECASE | re.MULTILINE)
-_DOWN_FILE = re.compile(r"(?:^|[._-])(?:down|rollback|undo|revert)(?:[._-]|$)", re.IGNORECASE)
+_DOWN_FILE = re.compile(r"(?:^|[/._-])(?:down|rollback|undo|revert|U\d+_)(?:[/._-]|$)", re.IGNORECASE)
+_RESET_FILE = re.compile(r"(?:^|[._-])(?:reset|teardown)(?:[._-]|$)", re.IGNORECASE)
 _PRISMA_MODEL = re.compile(r"^model\s+(\w+)\s*\{", re.MULTILINE)
 _DJANGO_MODEL = re.compile(r"^class\s+(\w+)\([^)]*\bmodels\.Model\b", re.MULTILINE)
 # Name used in code -> table name, e.g. `export const orders = pgTable("order"`.
@@ -201,32 +209,45 @@ def scan(root: Path, detect: dict[str, Any]) -> tuple[dict[str, FileFacts], dict
             facts[rel].has_logic = False
             facts[rel].source = source
     _see_through_barrels(facts)
-    for rel in groups.get("schema", []):
-        text = _read(root / rel) or ""
-        tables.update({n.lower(): n for n in _PRISMA_MODEL.findall(text)})
-        for _, name, made in sorted(_table_changes(rel, text)):
-            if made:
-                tables[name.lower()] = name
-            else:
-                tables.pop(name.lower(), None)
+    tables.update(_schema_tables(root, groups.get("schema", [])))
     return facts, tables
 
 
-def _table_changes(rel: str, text: str) -> Iterator[tuple[int, str, bool]]:
-    """Tables made and dropped by a schema file, in order: (position, name, is made).
+def _schema_tables(root: Path, files: list[str]) -> dict[str, str]:
+    """Tables that are left after every schema file is read, oldest first.
 
-    Migrations are read oldest first, so a table dropped by a later one is gone.
-    What a migration does on the way down is not part of the schema.
+    Each folder of migrations is a history of its own, so a script elsewhere that drops tables changes nothing.
     """
-    text = _SQL_COMMENT.sub(lambda m: " " * len(m[0]), _SQL_DOWN.split(text)[0])
-    for m in _TABLE_DEFS[0].finditer(text):
-        yield m.start(), m[1], True
-    if _DOWN_FILE.search(posixpath.basename(rel)):
-        return
-    for m in _TABLE_DROP.finditer(text):
-        for name in m[1].split(","):
-            if found := re.search(r"(\w+)[\"`\]]?\s*(?:cascade|restrict)?\s*$", name, re.IGNORECASE):
-                yield m.start(), found[1], False
+    histories: dict[str, dict[str, str]] = defaultdict(dict)
+    for rel in sorted(files, key=lambda f: [int(part) if part.isdecimal() else part for part in re.split(r"(\d+)", f)]):
+        text = _read(root / rel) or ""
+        folder, name = posixpath.split(rel)
+        # `migrations/2024_orders/migration.sql`: each step has its own folder.
+        tables = histories[posixpath.dirname(folder) if name in ("migration.sql", "up.sql") else folder]
+        tables.update({n.lower(): n for n in _PRISMA_MODEL.findall(text)})
+        if not _DOWN_FILE.search("/".join(rel.split("/")[-2:])):
+            _apply_sql(text, tables, drops=not _RESET_FILE.search(name))
+    return {key: name for tables in histories.values() for key, name in tables.items()}
+
+
+def _apply_sql(text: str, tables: dict[str, str], *, drops: bool) -> None:
+    """Make, drop and rename tables in the order the file does."""
+    text = _SQL_ASIDE.sub(lambda m: " " if m["open"] is None and m["open_text"] is None else m[0], _SQL_DOWN.split(text)[0])
+    for m in _TABLE_CHANGE.finditer(text):
+        if m[1]:
+            tables[m[1].lower()] = m[1]
+        elif m["old"]:
+            if tables.pop(_sql_name(m["old"]).lower(), None):
+                new = _sql_name(m["new"])
+                tables[new.lower()] = new
+        elif drops:
+            for name in m["dropped"].split(","):
+                tables.pop(_sql_name(name).lower(), None)
+
+
+def _sql_name(name: str) -> str:
+    """`"shop"."orders"` gives `orders`."""
+    return name.rsplit(".", 1)[-1].strip("\"`[] \t\r\n")
 
 
 def _read(path: Path) -> str | None:
@@ -246,7 +267,7 @@ def _read_facts(rel: str, text: str, resolver: Resolver, tables: dict[str, str])
     if rel.endswith(C_EXT):
         f.has_logic = bool(_C_LOGIC.search(text)) and not re.search(r"[-_]inl\.h\w*$|\.inl$", rel)
     f.defines = {m for p in _TABLE_DEFS for m in p.findall(text)} | set(_DJANGO_MODEL.findall(text))
-    tables.update({n.lower(): n for n in f.defines})
+    tables.update({n.lower(): n for n in sorted(f.defines)})
     for pattern in _TABLE_ALIASES:
         tables.update({alias: table for alias, table in pattern.findall(text)})
     if rel.endswith(".py"):

@@ -84,6 +84,18 @@ def test_hostile_rust_is_read_quickly(tmp_path: Path, text: str) -> None:
     assert time.process_time() - start < 10
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["/*" * 290_000, "'\\'" * 190_000, "drop table " + "a" * 500_000 + "!", "drop table a" + " " * 500_000 + "!", "drop table " + "a," * 250_000, "alter table a " * 40_000],
+    ids=["comments", "quotes", "long name", "spaces", "many names", "unfinished"],
+)
+def test_hostile_sql_is_read_quickly(tmp_path: Path, text: str) -> None:
+    (tmp_path / "a.sql").write_text(text)
+    start = time.process_time()
+    scan(tmp_path, detect(tmp_path))
+    assert time.process_time() - start < 10
+
+
 def test_page_cannot_reach_the_network(tmp_path: Path) -> None:
     graph = StoryGraph(system_name="s", summary="")
     html = render_html(graph, tmp_path / "s.html").read_text(encoding="utf-8")

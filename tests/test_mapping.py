@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from okad.deps import reach, reverse
+from okad.deps import reach, reverse, scan
 from okad.detect import detect
 from okad.extract import extract_skeleton, skeleton_brief, write_skeleton
 from okad.merge import merge_story
@@ -524,3 +524,29 @@ def test_one_route_of_a_group_can_be_asked_for(tmp_path: Path) -> None:
     many = {f"src/app/api/big/r{i}/route.ts": "export async function GET() {}\n" for i in range(40)}
     assert "GET /api/big/r27, GET /api/big/r28 +18\n" in query("big", _project(tmp_path / "many", {**NEXT_APP, **many}))
     assert "holds" not in explain("orders", _project(tmp_path / "small", NEXT_APP))
+
+
+ORDERS_AND_USERS = "create table orders (id int);\ncreate table users (id int);\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "expect"),
+    [
+        ({"db/2.sql": 'CREATE TABLE "new_users" (id int);\nDROP TABLE "users";\nALTER TABLE "new_users" RENAME TO "users";\n'}, ["orders", "users"]),
+        ({"src/schema.ts": 'export const users = sqliteTable("users", {});\n', "db/2.sql": "DROP TABLE `users`;\n"}, ["orders", "users"]),
+        ({"scripts/reset.sql": "drop table orders;\ndrop table users;\n"}, ["orders", "users"]),
+        ({"db/reset.sql": "drop table orders;\ndrop table users;\n"}, ["orders", "users"]),
+        ({"db/down/2.sql": "drop table users;\ncreate table old (id int);\n"}, ["orders", "users"]),
+        ({"db/2.sql": "insert into notes values ('/*');\ncreate table carts (id int);\ninsert into notes values ('*/');\n"}, ["carts", "orders", "users"]),
+        ({"db/2.sql": "comment on table orders is 'never; drop table users';\n"}, ["orders", "users"]),
+        ({"db/2_carts.sql": "create table carts (id int);\n", "db/10_no_carts.sql": "drop table carts"}, ["orders", "users"]),
+        ({"db/2.sql": "drop table users\ngo\ncreate table carts (id int)\n"}, ["carts", "orders"]),
+        ({"db/2/migration.sql": "create table carts (id int);\n", "db/3/migration.sql": 'DROP TABLE "carts";\n'}, ["orders", "users"]),
+    ],
+    ids=["rebuilt", "in code", "script", "reset", "down folder", "text", "drop in text", "numbers", "no semicolon", "step folders"],
+)
+def test_tables_after_all_migrations(tmp_path: Path, files: dict[str, str], expect: list[str]) -> None:
+    for rel, text in {"db/1.sql": ORDERS_AND_USERS, **files}.items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(text)
+    assert sorted(scan(tmp_path, detect(tmp_path))[1].values()) == expect
