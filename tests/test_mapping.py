@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from okad.deps import reach, reverse
 from okad.detect import detect
 from okad.extract import extract_skeleton, skeleton_brief, write_skeleton
@@ -373,6 +375,47 @@ RUST_APP = {
     "crates/core/src/pricing.rs": "pub struct Price;\npub fn sum() {}\n",
     "crates/api/src/bin/actix.rs": '#[get("/ping")]\nasync fn ping() {}\n',
 }
+
+
+def test_super_inside_an_inline_rust_module_is_the_same_file(tmp_path: Path) -> None:
+    files = {
+        "src/lib.rs": "mod solver;\nmod error;\n",
+        "src/main.rs": "fn main() {}\nmod tests {\n    use super::*;\n}\n",
+        "src/error.rs": "pub struct Error;\n",
+        "src/solver/mod.rs": "mod ldl;\nmod step;\nmod dense;\npub struct Settings;\n",
+        "src/solver/ldl.rs": (
+            "pub fn factor() {}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    mod deep {\n"
+            "        use super::super::factor;\n        fn t() { super::super::factor() }\n    }\n}\n"
+        ),
+        "src/solver/step.rs": "pub fn go() {\n    use super::Settings;\n}\n",
+        "src/solver/dense.rs": "mod tests {\n    use super::super::step::go;\n}\n\nuse super::ldl::factor;\n",
+    }
+    found = _project(tmp_path, files).meta["files"]
+    assert found["src/main.rs"] == []
+    assert found["src/solver/ldl.rs"] == []
+    # Real links to the parent and its modules stay, inside a function and after an inline module too.
+    assert found["src/solver/step.rs"] == ["src/solver/mod.rs"]
+    assert found["src/solver/dense.rs"] == ["src/solver/ldl.rs", "src/solver/step.rs"]
+
+
+@pytest.mark.parametrize(
+    ("code", "expect"),
+    [
+        ("#[cfg(test)] mod tests {\n    use super::*;\n}\n", []),
+        ("mod tests\n{\n    use super::*;\n}\n", []),
+        ("mod tests { fn t() { super::go() } }\n", []),
+        ("mod tests {\nuse super::*;\nfn t() {\n}\nuse super::*;\n}\n", []),
+        ("mod tests {\n    use super::{x, super::b::go};\n}\n", ["src/p/b.rs"]),
+        ("mod tests {\n    use super::{\n        x,\n        super::b::go,\n    };\n}\n", ["src/p/b.rs"]),
+        ("mod tests {\n    const A: &str = \"}//\";\n    const B: char = '}';\n    // }\n    use super::*;\n}\n", []),
+        ("mod tests {\n    const A: &str = r#\"{\"{\"#;\n    const B: char = '\\'';\n}\nuse super::S;\n", ["src/p/mod.rs"]),
+        ("fn f<'a>(x: &'a str) {\n    super::b::go()\n}\n", ["src/p/b.rs"]),
+    ],
+    ids=["attribute", "brace below", "one line", "not indented", "group", "long group", "strings", "raw string", "function"],
+)
+def test_super_in_any_layout(tmp_path: Path, code: str, expect: list[str]) -> None:
+    files = {"src/lib.rs": "mod p;\n", "src/p/mod.rs": "mod a;\nmod b;\npub struct S;\n", "src/p/b.rs": "pub fn go() {}\n"}
+    assert _project(tmp_path, {**files, "src/p/a.rs": code}).meta["files"]["src/p/a.rs"] == expect
 
 
 def test_rust_modules_crates_and_routes(tmp_path: Path) -> None:
