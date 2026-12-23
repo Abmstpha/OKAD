@@ -14,6 +14,7 @@ Turn a codebase into a small map a stranger can understand. The CLI finds the st
 | a question, and `okad-out/story.json` exists | `okad query "<question>"`, do not rebuild |
 | how A reaches B | `okad path "A" "B"` |
 | about one part | `okad explain "Checkout"` |
+| which routes or screens a grouped line (`xN`) holds | `okad explain "/api/orders/*"`, or the path of one of them |
 | what uses a file, or what a change breaks | `okad deps path/to/file` |
 | `--help` | Print this table, stop |
 

@@ -210,6 +210,8 @@ def _entry_node(kind: str, layer: str, prefix: str, group: list[_Item]) -> Node:
         meta["method"] = ",".join(methods)
     if not single:
         meta["count"] = len(group)
+        # The map draws one box, and `okad explain` can still name what is inside it.
+        meta["paths"] = [" ".join(filter(None, (",".join(it.methods), it.path))) for it in sorted(group, key=lambda i: i.path)]
     return Node(nid, label, kind, layer, source=group[0].files[0].split("#")[0], meta=meta)  # type: ignore[arg-type]
 
 
