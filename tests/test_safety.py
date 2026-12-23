@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
 
+from okad.deps import MAX_BYTES, scan
 from okad.detect import detect
 from okad.install import install
 from okad.model import Node, StoryGraph
@@ -59,6 +61,27 @@ def test_story_text_cannot_escape_the_page(tmp_path: Path) -> None:
     html = render_html(graph, tmp_path / "s.html").read_text(encoding="utf-8")
     assert html.count("<script>") == 1 and html.count("</script>") == 1
     assert json.dumps(graph.to_dict())  # still serialisable
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "use a::" + "b::{" * 5_000 + "c" + "}" * 5_000 + ";",
+        "use a::" + "b::{" * 300 + "c," * 60_000 + "}" * 300 + ";",
+        "use " + "super::" * 80_000 + "a;",
+        "use a::b\n" * 60_000,
+        "/* a " * 100_000,
+        "pub(\n" * 100_000,
+        "use  ;",
+    ],
+    ids=["deep", "wide", "long", "unclosed use", "unclosed comment", "unclosed pub", "empty use"],
+)
+def test_hostile_rust_is_read_quickly(tmp_path: Path, text: str) -> None:
+    assert len(text) < MAX_BYTES
+    (tmp_path / "lib.rs").write_text(text)
+    start = time.process_time()
+    scan(tmp_path, detect(tmp_path))
+    assert time.process_time() - start < 10
 
 
 def test_page_cannot_reach_the_network(tmp_path: Path) -> None:

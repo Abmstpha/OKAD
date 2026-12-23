@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 MAX_BYTES = 600_000
+MAX_MODULES = 16
 
 JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte")
 C_SOURCE = (".c", ".cc", ".cpp", ".cxx")
@@ -36,10 +37,11 @@ _GO_BLOCK = re.compile(r"^import\s*(?:\(([^)]*)\)|[\w.]*\s*(\"[^\"\n]+\"))", re.
 _JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+)", re.MULTILINE)
 _PHP_USE = re.compile(r"^\s*use\s+([\w\\]+)", re.MULTILINE)
 _RB_REQUIRE = re.compile(r"""^\s*require(?:_relative)?\s*\(?['"]([^'"\n]+)['"]""", re.MULTILINE)
-_RS_USE = re.compile(r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);", re.MULTILINE)
-_RS_MOD = re.compile(r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", re.MULTILINE)
+_RS_USE = re.compile(r"^[ \t]*(?:pub(?:\([^)\n]*\))?\s+)?use\s+([^;]+)", re.MULTILINE)
+_RS_ITEM = re.compile(r"([^{},]*)([{},])")
+_RS_MOD = re.compile(r"^[ \t]*(?:pub(?:\([^)\n]*\))?\s+)?mod\s+(\w+)\s*;", re.MULTILINE)
 _RS_PATH = re.compile(r"\b\w+(?:::\w+)+")
-_RS_EXPORT = re.compile(r"^pub(?:\([^)]*\))?\s+(?:(?:async|const|unsafe)\s+)*(?:struct|enum|trait|fn|type|const|static|union)\s+(\w+)", re.MULTILINE)
+_RS_EXPORT = re.compile(r"^pub(?:\([^)\n]*\))?\s+(?:(?:async|const|unsafe)\s+)*(?:struct|enum|trait|fn|type|const|static|union)\s+(\w+)", re.MULTILINE)
 _RS_ROUTE = re.compile(r"""\.route\(\s*"([^"\n]+)"\s*,|#\[(?:\w+::)*(get|post|put|patch|delete)\(\s*"([^"\n]*)\"""")
 _C_INCLUDE = re.compile(r"""^[ \t]*#[ \t]*include[ \t]*([<"])([^>"\n]+)[>"]""", re.MULTILINE)
 _C_LOGIC = re.compile(r"\)[\s\w]*\{|^\s*class\s", re.MULTILINE)
@@ -284,25 +286,21 @@ def _names(clause: str, *, last: bool) -> set[str]:
 
 
 def _no_comments(text: str) -> str:
-    return re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.DOTALL)
+    return re.sub(r"//[^\n]*|/\*.*?(?:\*/|\Z)", "", text, flags=re.DOTALL)
 
 
 def _rust_paths(tree: str) -> Iterator[list[str]]:
     """Expand `a::{b, c::D as E}` into `a::b` and `a::c::D`."""
-    head, brace, rest = tree.partition("{")
-    prefix = [p for p in head.split("::") if p.strip()]
-    if not brace:
-        words = [p.split()[0] for p in prefix]
-        yield words[:-1] if len(words) > 1 and words[-1] == "self" else words
-        return
-    depth, start = 0, 0
-    body = rest[: rest.rfind("}")] + ","
-    for i, char in enumerate(body):
-        depth += (char == "{") - (char == "}")
-        if char == "," and depth == 0:
-            if item := body[start:i].strip():
-                yield from _rust_paths("::".join([*(p.strip() for p in prefix), item]))
-            start = i + 1
+    prefixes: list[list[str]] = [[]]
+    for item, mark in _RS_ITEM.findall(tree + ","):
+        names = [part.split()[0] for part in item.split("::", MAX_MODULES) if part.strip()]
+        words = [*prefixes[-1], *names][:MAX_MODULES]
+        if mark == "{":
+            prefixes.append(words)
+        elif names:
+            yield words[:-1] if len(words) > 1 and words[-1] == "self" else words
+        if mark == "}" and len(prefixes) > 1:
+            prefixes.pop()
 
 
 def _see_through_barrels(facts: dict[str, FileFacts]) -> None:
@@ -501,6 +499,7 @@ class Resolver:
             self.by_stem[posixpath.splitext(posixpath.basename(f))[0]].append(f)
             self.by_dir[posixpath.dirname(f)].append(f)
             self.by_name[posixpath.basename(f)].append(f)
+        self.folders = {up for folder in self.by_dir for up in _ancestors(folder)}
         self.packages: dict[str, str] = {}
         self.aliases: list[tuple[str, str, str]] = []  # (config dir, alias prefix, target dir)
         self.go_modules: list[tuple[str, str]] = []
@@ -680,9 +679,15 @@ class Resolver:
                 parts = parts[1:]
         else:
             base = here
-        for n in range(len(parts), 0, -1):
-            if hit := self._rust_module(posixpath.join(base, *parts[:n]), crate=False):
-                return hit, parts[n:]
+        found, folder = None, base
+        for n, part in enumerate(parts, 1):
+            folder = posixpath.join(folder, part)
+            if hit := self._rust_module(folder, crate=False):
+                found = hit, parts[n:]
+            if folder not in self.folders:
+                break
+        if found:
+            return found
         if base == here and first not in ("self", "super"):
             return None
         hit = self._rust_module(base, crate=base == root)
