@@ -40,8 +40,12 @@ _RB_REQUIRE = re.compile(r"""^\s*require(?:_relative)?\s*\(?['"]([^'"\n]+)['"]""
 _RS_USE = re.compile(r"^[ \t]*(?:pub(?:\([^)\n]*\))?\s+)?use\s+([^;]+)", re.MULTILINE)
 _RS_ITEM = re.compile(r"([^{},]*)([{},])")
 _RS_MOD = re.compile(r"^[ \t]*(?:pub(?:\([^)\n]*\))?\s+)?mod\s+(\w+)\s*;", re.MULTILINE)
-_RS_INLINE_MOD = re.compile(r"([ \t]*)(?:pub(?:\([^)\n]*\))?\s+)?mod\s+\w+\s*\{\s*$")
-_RS_SUPER = re.compile(r"\b(?:super::)+")
+_RS_TOKEN = re.compile(
+    r"""(?P<comment>//[^\n]*|/\*.*?(?:\*/|\Z))"""
+    r"""|\br(?P<hashes>\#*)".*?(?:"(?P=hashes)|\Z)|"(?:\\.|[^"\\])*(?:"|\Z)|'(?:\\.[^'\n]{0,10}|[^'\\])'"""
+    r"""|(?P<supers>\b(?:super::)+)(?P<tree>\{?)|(?P<open>\bmod\s+\w+\s*\{|::\s*\{|\{)|(?P<close>\})""",
+    re.DOTALL,
+)
 _RS_PATH = re.compile(r"\b\w+(?:::\w+)+")
 _RS_EXPORT = re.compile(r"^pub(?:\([^)\n]*\))?\s+(?:(?:async|const|unsafe)\s+)*(?:struct|enum|trait|fn|type|const|static|union)\s+(\w+)", re.MULTILINE)
 _RS_ROUTE = re.compile(r"""\.route\(\s*"([^"\n]+)"\s*,|#\[(?:\w+::)*(get|post|put|patch|delete)\(\s*"([^"\n]*)\"""")
@@ -325,18 +329,28 @@ def _no_comments(text: str) -> str:
 
 def _rust_code(text: str) -> str:
     """Drop comments, and write `super` as seen from the file: in `mod tests { }` it is the file itself."""
-    lines, ends = [], []
+    blocks: list[str] = []  # what each open brace belongs to: "mod", a `use` tree "::" or other code "{"
+    depth = 0
 
-    def from_file(m: re.Match[str]) -> str:
-        return "super::" * (m[0].count("super") - len(ends)) or "self::"
+    def rewrite(m: re.Match[str]) -> str:
+        nonlocal depth
+        if m["comment"]:
+            return ""
+        if m["close"] and blocks:
+            depth -= blocks.pop() == "mod"
+        elif m["open"]:
+            blocks.append(m["open"][:3] if m["open"].startswith("mod") else m["open"][:2])
+            depth += blocks[-1] == "mod"
+        elif m["supers"]:
+            # Inside `super::{ }` the path in front of the brace has already been rewritten.
+            inside_tree = blocks and blocks[-1] == "::"
+            if m["tree"]:
+                blocks.append("::")
+            if depth and not inside_tree:
+                return ("super::" * (m["supers"].count("super") - depth) or "self::") + m["tree"]
+        return m[0]
 
-    for line in _no_comments(text).split("\n"):
-        if ends and line.startswith(ends[-1]):
-            ends.pop()
-        lines.append(_RS_SUPER.sub(from_file, line) if ends else line)
-        if m := _RS_INLINE_MOD.match(line):
-            ends.append(m[1] + "}")
-    return "\n".join(lines)
+    return _RS_TOKEN.sub(rewrite, text)
 
 
 def _rust_paths(tree: str) -> Iterator[list[str]]:
@@ -428,7 +442,7 @@ def _split_rust_routes(rel: str, text: str, whole: FileFacts, resolver: Resolver
     items = list(_RS_NAMED.finditer(text))
     for m, after in zip_longest(items, items[1:]):
         end = text.find("\n}", m.start(), after.start() if after else len(text))
-        parts[m[1] or m[2]].append(text[m.start() : end if end > 0 else after and after.start()])
+        parts[m[1] or m[2]].append(text[m.start() : end + 2 if end > 0 else after and after.start()])
     trees = _RS_USE.findall(_rust_code(text))
     uses = [path for tree in trees for path in _rust_paths(tree)]
     known = {path[-1]: "::".join(path) for path in uses}
