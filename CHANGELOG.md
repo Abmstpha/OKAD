@@ -12,6 +12,16 @@ OKAD follows [Semantic Versioning](https://semver.org/).
 - Richer multi-language extractors (Go, Rails, Nest deeper)
 - SVG / GraphML export
 
+## [0.16.0] — 2026-12-23
+
+### Added
+
+- Calls through a client that adds the base path, such as `shopApi("POST", "/carts")` or an axios `baseURL`, are linked to their routes (#15)
+
+### Fixed
+
+- Unclosed type arguments and long runs of blank lines in TypeScript no longer stall a scan (#15)
+
 ## [0.15.0] — 2026-12-23
 
 ### Added
