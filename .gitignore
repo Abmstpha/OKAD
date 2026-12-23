@@ -18,3 +18,5 @@ memory/
 htmlcov/
 .mypy_cache/
 .notebooklm
+
+.env
