@@ -434,6 +434,34 @@ def test_rust_modules_crates_and_routes(tmp_path: Path) -> None:
     assert not any("CLI" in i and "db" in i for i in ids)
 
 
+SHOP_WITH_TOOLING = {
+    "src/app/api/orders/route.ts": 'import { all } from "../../../orders/repository";\nexport async function GET() { return all() }\n',
+    "src/orders/repository.ts": "export const all = () => []\n",
+    # Tooling with its own database helper, used by more files than the store of the app.
+    "tools/database.ts": 'import pg from "pg";\nexport const connect = () => new pg.Pool()\n',
+    **{f"tools/task{i}.ts": 'import { connect } from "./database";\nexport const run = () => connect()\n' for i in range(9)},
+}
+
+
+def _stores(graph: StoryGraph) -> list[str]:
+    return sorted(n.id for n in graph.nodes if n.kind == "store")
+
+
+def test_a_database_helper_that_only_tooling_uses_is_not_a_store(tmp_path: Path) -> None:
+    assert _stores(_project(tmp_path, SHOP_WITH_TOOLING)) == ["store:src/orders/repository.ts"]
+
+
+def test_a_tooling_store_stays_when_the_app_uses_it_or_has_no_way_in(tmp_path: Path) -> None:
+    used = 'import { connect } from "../../../../tools/database";\nexport async function GET() { return connect() }\n'
+    graph = _project(tmp_path / "used", {**SHOP_WITH_TOOLING, "src/app/api/stock/route.ts": used})
+    assert "store:tools/database.ts" in _stores(graph)
+    only_tools = {rel: text for rel, text in SHOP_WITH_TOOLING.items() if rel.startswith("tools/")}
+    assert _stores(_project(tmp_path / "plain", only_tools)) == ["store:tools/database.ts"]
+    # A worker is part of the app even when no route calls it.
+    worker = {"worker/database.ts": SHOP_WITH_TOOLING["tools/database.ts"], "worker/main.ts": 'import { connect } from "./database";\nexport const run = () => connect()\n'}
+    assert "store:worker/database.ts" in _stores(_project(tmp_path / "worker", {**SHOP_WITH_TOOLING, **worker}))
+
+
 def _big_shop(tmp_path: Path) -> StoryGraph:
     files = {
         f"src/app/api/{area}/{name}/route.ts": "export async function GET() {}\n"
