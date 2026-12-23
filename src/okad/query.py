@@ -84,7 +84,8 @@ def file_deps(target: str, deps_path: Path) -> str:
     affected = reach(file, users)
     lines = [file]
     for title, files in (("imports", imports.get(file, [])), ("used by", sorted(users.get(file, ())))):
-        lines.append(f"{title} ({len(files)}): " + ", ".join(files[:25]) + (" …" if len(files) > 25 else ""))
+        listed = ", ".join(files[:25]) + (" …" if len(files) > 25 else "")
+        lines.append(f"{title} ({len(files)}): {listed}" if files else f"{title}: none")
     lines.append(f"a change here can affect {len(affected)} files")
     return "\n".join(lines)
 

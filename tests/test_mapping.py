@@ -136,6 +136,12 @@ def test_deps_reports_users_and_reach(tmp_path: Path) -> None:
     assert reach("a", reverse({"b": ["a"], "a": ["b"]})) == {"b"}
 
 
+def test_deps_knows_a_file_without_links(tmp_path: Path) -> None:
+    write_skeleton(_project(tmp_path, {"alone.py": "x = 1\n"}), tmp_path / "okad-out")
+    text = file_deps("alone.py", tmp_path / "okad-out" / "deps.json")
+    assert text == "alone.py\nimports: none\nused by: none\na change here can affect 0 files"
+
+
 def test_authored_nodes_survive_the_cap_and_inherit_links(tmp_path: Path) -> None:
     skeleton = _project(tmp_path, NEXT_APP)
     story = {

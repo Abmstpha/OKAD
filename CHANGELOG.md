@@ -13,6 +13,16 @@ OKAD follows [Semantic Versioning](https://semver.org/).
 - SVG / GraphML export
 - PyPI publish (`okad`)
 
+## [0.12.1] — 2026-12-23
+
+### Fixed
+
+- `okad deps` said "0 files match" for a file with no links
+
+### Changed
+
+- The skill points to the install page without naming PyPI
+
 ## [0.12.0] — 2026-12-23
 
 ### Added

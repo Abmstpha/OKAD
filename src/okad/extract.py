@@ -81,7 +81,7 @@ def extract_skeleton(root: Path, detect: dict[str, Any]) -> StoryGraph:
         summary=", ".join([*(f"{v} {k}" for k, v in counts.items() if v), f"{len(edges)} links found in code."]),
         nodes=nodes,
         edges=edges,
-        meta={"phase": "skeleton", **counts, "files": {f: sorted(x.imports) for f, x in facts.items() if x.imports and "#" not in f}},
+        meta={"phase": "skeleton", **counts, "files": {f: sorted(x.imports) for f, x in facts.items() if "#" not in f}},
     )
 
 
