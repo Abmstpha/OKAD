@@ -18,7 +18,7 @@ from typing import Any
 from okad.deps import C_EXT, FileFacts, reverse, scan
 from okad.model import LAYERS, Edge, EdgeKind, Node, StoryGraph
 
-LIMITS = {"screen": 12, "route": 16, "service": 16, "store": 6, "entity": 12, "external": 10}
+LIMITS = {"screen": 12, "route": 16, "module": 12, "service": 16, "store": 6, "entity": 12, "external": 10}
 MAX_HOPS = 4
 MAX_LINKS = 8
 
@@ -29,6 +29,12 @@ _STORE_WORDS = set(["repository", "repositories", "repo", "dao", "model", "model
 _PLUMBING = set(
     ["types", "type", "utils", "util", "constants", "config", "cn", "helpers", "helper", "logger", "log", "i18n", "theme", "icons", "index", "styles", "env", "version", "setup", "settings"]
 )
+_ASIDE = re.compile(
+    r"(?:^|/)(?:\w+_)?(?:tests?|examples?|bench(?:es|marks?)?|demos?|samples?|tutorials?|extern|external)/"
+    r"|(?:^|/)test_[^/]*$|[_-](?:test|example|bench|benchmark|demo)\.\w+$|(?:^|/)(?-i:Test[A-Z])[^/]*$",
+    re.IGNORECASE,
+)
+_PRIVATE_DIRS = {"detail", "details", "internal", "impl"}
 _UI_DIRS = {"components", "ui", "hooks", "styles", "icons", "assets", "i18n", "locales"}
 
 
@@ -63,7 +69,14 @@ def extract_skeleton(root: Path, detect: dict[str, Any]) -> StoryGraph:
             paths_of[node.id] = [it.path for it in group]
 
     entry_files = {f.split("#")[0] for it in (*screens, *routes) for f in it.files}
-    services, stores = _modules(facts, entry_files, has_tables=bool(tables))
+    is_app = bool(screens) or any(it.methods != ["CLI"] for it in routes)
+    modules = [] if is_app else [rel for rel in _public_modules(facts) if rel not in entry_files]
+    fill = not entry_files
+    for rel in modules[: LIMITS["module"]]:
+        files = [f for f in (rel, facts[rel].source) if f]
+        add(Node(f"module:{rel}", _module_label(rel), "module", "interface", source=rel), files)
+        entry_files.update(files)
+    services, stores = _modules(facts, entry_files, has_tables=bool(tables), fill=fill)
     for kind, layer, picked in (("service", "application", services), ("store", "data", stores)):
         for rel in picked[: LIMITS[kind]]:
             label = _module_label(rel)
@@ -74,7 +87,7 @@ def extract_skeleton(root: Path, detect: dict[str, Any]) -> StoryGraph:
     nodes += table_nodes + external_nodes
     _tell_apart(nodes)
 
-    counts = {"routes": len(routes), "screens": len(screens), "services": len(services),
+    counts = {"routes": len(routes), "screens": len(screens), "modules": len(modules), "services": len(services),
               "tables": len(set(tables.values())), "stores": len(stores)}  # fmt: skip
     return StoryGraph(
         system_name=root.name,
@@ -104,6 +117,8 @@ def _entry_points(facts: dict[str, FileFacts]) -> tuple[list[_Item], list[_Item]
             kind, path = found
             put(screens if kind == "screen" else routes, path, rel, f.methods if kind == "route" else ())
         for method, path in f.routes:
+            if method == "CLI" and _ASIDE.search(rel):
+                continue
             put(routes, path if method != "CLI" else f"/cli{path}", rel, [method])
     return list(screens.values()), list(routes.values())
 
@@ -134,6 +149,19 @@ def _file_route(rel: str) -> tuple[str, str] | None:
 def _clean_route(segments: list[str]) -> str:
     kept = [s for s in segments if s != "index" and not s.startswith(("(", "@"))]
     return "/" + "/".join(re.sub(r"^\[+(?:\.\.\.)?(.+?)\]+$", r":\1", s) for s in kept)
+
+
+def _public_modules(facts: dict[str, FileFacts]) -> list[str]:
+    """What the outermost packages show their users, most used first."""
+    fronts = {posixpath.dirname(rel) for rel, f in facts.items() if f.public - {rel}}
+    public: set[str] = set()
+    for rel, f in facts.items():
+        if rel in f.public or not any(posixpath.dirname(rel).startswith(f"{front}/") for front in fronts):
+            public |= f.public
+    users = reverse({rel: f.imports for rel, f in facts.items()})
+    hidden = _UI_DIRS | _PRIVATE_DIRS
+    kept = [rel for rel in public if rel in facts and not _ASIDE.search(rel) and not hidden & set(rel.split("/"))]
+    return sorted(kept, key=lambda rel: (-len(users.get(rel, ())), rel))
 
 
 def _group_paths(items: list[_Item], limit: int) -> list[tuple[str, list[_Item]]]:
@@ -184,7 +212,9 @@ def _entry_node(kind: str, layer: str, prefix: str, group: list[_Item]) -> Node:
     return Node(nid, label, kind, layer, source=group[0].files[0].split("#")[0], meta=meta)  # type: ignore[arg-type]
 
 
-def _modules(facts: dict[str, FileFacts], entry: set[str], *, has_tables: bool) -> tuple[list[str], list[str]]:
+def _modules(
+    facts: dict[str, FileFacts], entry: set[str], *, has_tables: bool, fill: bool
+) -> tuple[list[str], list[str]]:
     """Rank the remaining files: how many files use them, what they reach, what they are called."""
     users = reverse({f: x.imports for f, x in facts.items()})
     entry_users = reverse({f: x.imports for f, x in facts.items() if f.split("#")[0] in entry})
@@ -210,7 +240,7 @@ def _modules(facts: dict[str, FileFacts], entry: set[str], *, has_tables: bool) 
             services.append((score, rel))
         else:
             others.append((score, rel))
-    if not entry and len(services) + len(stores) < 5:
+    if fill and len(services) + len(stores) < 5:
         services += others  # a project this small is easiest to read file by file
 
     def ranked(found: list[tuple[float, str]]) -> list[str]:

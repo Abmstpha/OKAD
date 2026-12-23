@@ -37,7 +37,7 @@ Defined in `src/okad/model.py`:
 
 ### Node kinds
 
-`journey | screen | action | route | handler | service | store | entity | external | layer | system`
+`journey | screen | action | route | handler | module | service | store | entity | external | layer | system`
 
 ### Edge kinds
 
@@ -51,7 +51,7 @@ Defined in `src/okad/model.py`:
 
 | Stage | Cap | Why |
 |-------|-----|-----|
-| Skeleton | 12 screens, 16 routes, 16 services, 18 data, 10 outside | Most connected parts win; routes and screens are grouped, not cut |
+| Skeleton | 12 screens, 16 routes, 12 public modules, 16 services, 18 data, 10 outside | Most connected parts win; routes and screens are grouped, not cut |
 | Links per skeleton node | 8 | Closest and strongest first |
 | Final story nodes | ~60 | Viz stays readable |
 | Journeys | aim 3–7 | Narrative focus |
@@ -77,6 +77,9 @@ so a link that passes through helper files is drawn end to end.
 - **Shared route files** are split into statements, so each route only gets what its handler uses.
 - **Index files** that re-export are looked through to the file that defines the name.
 - **Common distant targets** (reached by a third of the map) are left out: they say nothing about one node.
+- **Libraries and tools** have no screens or HTTP routes, so the map starts at their commands and public modules
+  (`module`): headers under `include/`, what `lib.rs` makes public, and what a package's `__init__.py` or index file
+  re-exports. Programs in tests, examples, benchmarks and vendored code are not listed as commands.
 
 This is pattern matching, not a compiler. Dynamic imports, dependency injection and URLs built at
 runtime can be missed. The model can add those as `inferred`.

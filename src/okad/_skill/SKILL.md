@@ -55,9 +55,10 @@ Open only what you need to name things and order the steps: about 10 files, star
 - **Label by role**, never by filename: `Auth gate`, not `auth_controller.ts`.
 - **Size:** at most 60 nodes, 3–7 journeys, 5–15 requests, 3–8 data flows. When unsure, drop the node.
 - **Honesty:** `confidence` is `extracted`, `inferred` or `ambiguous`. Never invent a route.
+- **Library or tool:** without screens, a journey is what its user does with it, from a command or public module inward.
 - **Agents:** only for apps that contain AI agents. List every real one with its real tool names. `level` is `system`, `orchestrator` or `subagent`.
-- `kind`: screen, action, route, handler, service, store, entity, external, system, agent, tool
-- `layer`: experience (screens), interface (routes, events, commands), application (logic), data (stores), infra (outside services)
+- `kind`: screen, action, route, handler, module (public part of a library), service, store, entity, external, system, agent, tool
+- `layer`: experience (screens), interface (routes, events, commands, public modules), application (logic), data (stores), infra (outside services)
 - edge `kind`: navigates, triggers, calls, reads, writes, transforms, returns, depends_on
 
 ## 3. Finalize

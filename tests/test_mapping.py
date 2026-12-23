@@ -228,6 +228,83 @@ def test_answers_are_short_plain_text(tmp_path: Path) -> None:
     assert len(query("orders checkout api", graph, budget=40)) < 400
 
 
+def _interface(graph: StoryGraph) -> list[str]:
+    return sorted(n.id for n in graph.nodes if n.layer == "interface")
+
+
+def test_cpp_library_starts_at_programs_and_public_headers(tmp_path: Path) -> None:
+    main = '#include "lp/solver.hpp"\nint main(int argc, char** argv) { return solve(); }\n'
+    aside = ("examples/a.cpp", "tools/lp_test.cpp", "extern/zip/zip.c", "bench/run.cpp", "Tutorial/main.cpp")
+    files = {
+        "include/lp/solver.hpp": "#pragma once\nint solve();\n",
+        "include/lp/solver-inl.hpp": "inline int twice(int x) { return 2 * x; }\n",
+        "include/lp/detail/bits.hpp": "inline int bits(int x) { return x; }\n",
+        "src/solver.cpp": '#include "lp/solver.hpp"\n#include "kkt.h"\n#include <sqlite3.h>\nint solve() { return factor(); }\n',
+        "src/kkt.h": "int factor();\n",
+        "src/kkt.cpp": '#include "kkt.h"\nint factor() { return 0; }\n',
+        "src/presolve.cpp": '#include "kkt.h"\nint presolve() { return factor(); }\n',
+        "tools/lpsolve.cc": main,
+        **dict.fromkeys(aside, main),
+    }
+    graph = _project(tmp_path, files)
+    solver = "module:include/lp/solver.hpp"
+    assert _interface(graph) == [solver, "route:CLI:/lpsolve"]
+    assert _links(graph) == {
+        ("route:CLI:/lpsolve", "depends_on", solver),
+        (solver, "depends_on", "service:src/kkt.cpp"),
+        (solver, "calls", "external:SQLite"),
+    }
+
+
+def test_rust_library_starts_at_public_modules(tmp_path: Path) -> None:
+    files = {
+        "Cargo.toml": '[package]\nname = "lp"\n',
+        "src/lib.rs": "pub mod cone;\nmod kkt;\nmod solver;\npub use crate::solver::{Solver, Status as Outcome};\nuse kkt::factor;\n",
+        "src/bin/lpsolve.rs": "use lp::Solver;\nfn main() {}\n",
+        "src/cone.rs": "pub fn project() {}\n",
+        "src/kkt.rs": "pub fn factor() {}\n",
+        "src/solver.rs": "use crate::kkt::factor;\npub struct Solver;\npub fn solve() {}\n",
+        "examples/small.rs": "use lp::Solver;\nfn main() {}\n",
+    }
+    graph = _project(tmp_path, files)
+    assert _interface(graph) == ["module:src/cone.rs", "module:src/solver.rs", "route:CLI:/lpsolve"]
+    assert {("route:CLI:/lpsolve", "depends_on", "module:src/solver.rs")} <= _links(graph)
+
+
+def test_package_front_files_name_the_public_modules(tmp_path: Path) -> None:
+    files = {
+        "py/lp/__init__.py": "from .solver import solve\nfrom .io import *\n",
+        "py/lp/solver.py": "from lp._kkt import factor\ndef solve(): pass\n",
+        "py/lp/_kkt.py": "def factor(): pass\n",
+        "py/lp/io/__init__.py": "from .mps import read\n",
+        "py/lp/io/mps.py": "def read(): pass\n",
+        "js/package.json": '{"name": "lp"}',
+        "js/src/index.ts": 'export { solve } from "./solve";\n',
+        "js/src/solve.ts": 'import { tidy } from "./text";\nexport function solve() {}\n',
+        "js/src/text/index.ts": 'export * from "./tidy";\n',
+        "js/src/text/tidy.ts": "export function tidy() {}\n",
+    }
+    graph = _project(tmp_path, files)
+    assert _interface(graph) == ["module:js/src/solve.ts", "module:py/lp/io/__init__.py", "module:py/lp/solver.py"]
+
+
+def test_commands_of_tests_and_examples_are_left_out(tmp_path: Path) -> None:
+    command = '@cli.command("{}")\ndef run(): pass\n'
+    kept = ("internal/cli.py", "test-runner/cli.py", "contest/latest.py", "bench.py")
+    aside = ("examples/cli.py", "lp_examples/cli.py", "Demo/cli.py", "tools/lp_bench.py")
+    graph = _project(tmp_path, {f: command.format(f"c{i}") for i, f in enumerate((*kept, *aside))})
+    assert _interface(graph) == [f"route:CLI:/c{i}" for i in range(len(kept))]
+
+
+def test_an_app_keeps_its_routes_as_the_way_in(tmp_path: Path) -> None:
+    files = {
+        "shop/__init__.py": "from .cart import total\n",
+        "shop/cart.py": "def total(): pass\n",
+        "shop/api.py": 'from shop.cart import total\n@app.get("/total")\ndef show(): return total()\n',
+    }
+    assert _interface(_project(tmp_path, files)) == ["route:GET:/total"]
+
+
 CPP_APP = {
     "src/main.cpp": '#include "shop/order_service.h"\n#include <vector>\nint main(int argc, char** argv) { return run(); }\n',
     "include/shop/order_service.h": "#pragma once\nint run();\n",

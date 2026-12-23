@@ -16,6 +16,10 @@ Yes — `okad build .` gives a structural skeleton map. Journeys/requests/data f
 
 Links between files work for JS/TS (with path aliases and workspaces), Vue, Svelte, Python, Go, Java, Kotlin, Rust (modules, `use` trees and Cargo workspaces), C and C++ (through `#include`), PHP and Ruby. Routes are found for Next, Nuxt, SvelteKit, Express-style servers, Nest, FastAPI, Flask, Django, Spring, Laravel, Go, Axum, Actix, Rocket, Crow and cpp-httplib. More extractors welcome, keep the caps.
 
+## Does it work for a library or a command-line tool?
+
+Yes. Without screens or HTTP routes, the Interface layer shows its commands and public modules, and a journey is what a user does with it: build a model, solve it, read the result.
+
 ## Is it safe to run on a repo I do not trust?
 
 OKAD reads files as text and never runs, installs or imports them. It does not follow symlinks, and the page it makes cannot reach the network. Your coding agent also reads the repo, so keep its normal permission prompts on.
