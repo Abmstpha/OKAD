@@ -18,6 +18,9 @@ from typing import Any
 MAX_BYTES = 600_000
 
 JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte")
+C_HEADER_EXT = (".h", ".hh", ".hpp", ".hxx")
+C_SOURCE_EXT = (".c", ".cc", ".cpp", ".cxx")
+C_EXT = (*C_HEADER_EXT, *C_SOURCE_EXT)
 VERBS = "get|post|put|patch|delete"
 
 _NOISE = re.compile(
@@ -33,6 +36,7 @@ _PY_IMPORT = re.compile(r"^[ \t]*import[ \t]+([\w., \t]+)", re.MULTILINE)
 _GO_BLOCK = re.compile(r"^import\s*(?:\(([^)]*)\)|[\w.]*\s*(\"[^\"\n]+\"))", re.MULTILINE)
 _JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+)", re.MULTILINE)
 _PHP_USE = re.compile(r"^\s*use\s+([\w\\]+)", re.MULTILINE)
+_C_INCLUDE = re.compile(r"""^[ \t]*#[ \t]*include[ \t]*(["<])([^">\n]+)[">]""", re.MULTILINE)
 _RB_REQUIRE = re.compile(r"""^\s*require(?:_relative)?\s*\(?['"]([^'"\n]+)['"]""", re.MULTILINE)
 _RS_USE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+crate::([\w:]+)|mod\s+(\w+)\s*;)", re.MULTILINE)
 _RS_EXTERN = re.compile(r"^\s*use\s+(\w+)", re.MULTILINE)
@@ -94,11 +98,11 @@ SERVICES = {
     "Google AI": "google.generativeai google.genai @google/genai @google/generative-ai @ai-sdk/google",
     "AI SDK": "ai", "LangChain": "langchain langgraph @langchain/", "ElevenLabs": "elevenlabs @elevenlabs/",
     "Supabase": "supabase @supabase/", "Firebase": "firebase firebase-admin firebase_admin",
-    "PostgreSQL": "pg postgres psycopg psycopg2 asyncpg @neondatabase/ @vercel/postgres github.com/jackc/pgx github.com/lib/pq",
+    "PostgreSQL": "pg postgres libpq-fe psycopg psycopg2 asyncpg @neondatabase/ @vercel/postgres github.com/jackc/pgx github.com/lib/pq",
     "MySQL": "mysql mysql2 pymysql github.com/go-sql-driver/mysql", "SQLite": "sqlite3 better-sqlite3 aiosqlite",
     "MongoDB": "mongodb mongoose pymongo motor go.mongodb.org/mongo-driver",
-    "Redis": "redis ioredis @upstash/redis @vercel/kv github.com/redis/go-redis",
-    "Job queue": "bullmq bull celery rq inngest @upstash/qstash sidekiq", "Kafka": "kafkajs kafka confluent_kafka",
+    "Redis": "redis ioredis hiredis @upstash/redis @vercel/kv github.com/redis/go-redis",
+    "Job queue": "bullmq bull celery rq inngest @upstash/qstash sidekiq", "Kafka": "kafkajs kafka confluent_kafka librdkafka",
     "RabbitMQ": "amqplib pika", "AWS": "aws-sdk @aws-sdk/ boto3 github.com/aws/aws-sdk-go", "Blob storage": "@vercel/blob",
     "Google Cloud": "@google-cloud/ google.cloud", "Resend": "resend", "SendGrid": "@sendgrid/ sendgrid",
     "Email (SMTP)": "nodemailer smtplib", "Twilio": "twilio", "Slack": "@slack/ slack_sdk",
@@ -161,7 +165,9 @@ def _read_facts(rel: str, text: str, resolver: Resolver, tables: dict[str, str])
     f = FileFacts()
     f.routes = list(dict.fromkeys((m, p) for m, p, _ in _routes(rel, text)))
     f.methods = list(dict.fromkeys(_NEXT_METHOD.findall(text)))
-    f.has_logic = any(k in text for k in ("def ", "function", "class ", "=>", "func ", "fn "))
+    f.has_logic = any(k in text for k in ("def ", "function", "class ", "=>", "func ", "fn ")) or (
+        rel.endswith(C_EXT) and "{" in text
+    )
     f.defines = {m for p in _TABLE_DEFS for m in p.findall(text)} | set(_DJANGO_MODEL.findall(text))
     tables.update({n.lower(): n for n in f.defines})
     for pattern in _TABLE_ALIASES:
@@ -263,6 +269,29 @@ def _see_through_barrels(facts: dict[str, FileFacts]) -> None:
         updates[rel] = direct
     for rel, direct in updates.items():
         facts[rel].imports = direct
+
+
+def join_headers(facts: dict[str, FileFacts]) -> dict[str, FileFacts]:
+    """Count a C or C++ source and the header of the same name it includes as one file, the header."""
+    joined = dict(facts)
+    for rel, f in facts.items():
+        stem, ext = posixpath.splitext(posixpath.basename(rel))
+        if ext not in C_SOURCE_EXT or f.routes:
+            continue
+        names = {stem + e for e in C_HEADER_EXT}
+        if header := next((h for h in sorted(f.imports) if posixpath.basename(h) in names and h in joined), None):
+            h = joined[header]
+            joined[header] = replace(
+                h,
+                imports=(h.imports | f.imports) - {header},
+                services=h.services | f.services,
+                calls=h.calls | f.calls,
+                table_refs=h.table_refs | f.table_refs,
+                defines=h.defines | f.defines,
+                has_logic=h.has_logic or f.has_logic,
+            )
+            del joined[rel]
+    return joined
 
 
 def _split_routes(rel: str, text: str, whole: FileFacts, resolver: Resolver) -> dict[str, FileFacts]:
@@ -439,6 +468,11 @@ class Resolver:
             pattern = _PHP_USE if ext == ".php" else _JVM_IMPORT
             for spec in set(pattern.findall(text)):
                 yield spec, self._qualified(re.split(r"[.\\]", spec))
+        elif ext in C_EXT:
+            for mark, spec in _C_INCLUDE.findall(text):
+                hit = self._include(rel, spec, angled=mark == "<")
+                if hit or mark == "<":
+                    yield spec, [hit] if hit else []
         elif ext == ".rb":
             for spec in _RB_REQUIRE.findall(text):
                 here = posixpath.normpath(posixpath.join(posixpath.dirname(rel), spec))
@@ -519,6 +553,18 @@ class Resolver:
             if spec == module or spec.startswith(module + "/"):
                 return self.by_dir.get(posixpath.normpath(posixpath.join(folder, spec[len(module) + 1 :])).lstrip("."), [])
         return []
+
+    def _include(self, rel: str, spec: str, *, angled: bool) -> str | None:
+        """Find a header next to the file, else the only project file whose path ends like `spec`."""
+        near = posixpath.normpath(posixpath.join(posixpath.dirname(rel), spec))
+        if not angled and near in self.files:
+            return near
+        tail = re.sub(r"^(?:\.\.?/)+", "", spec)
+        stem = posixpath.splitext(posixpath.basename(tail))[0]
+        found = [f for f in self.by_stem.get(stem, []) if f"/{f}".endswith(f"/{tail}")]
+        if angled:
+            found = [f for f in found if f == tail or f"/{f}".endswith(f"/include/{tail}")]
+        return found[0] if len(found) == 1 else None
 
     def _qualified(self, parts: list[str]) -> list[str]:
         """Match `com.shop.OrderService` to the file whose folders end the same way."""

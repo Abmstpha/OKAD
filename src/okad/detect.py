@@ -13,6 +13,7 @@ from typing import Any
 CODE_EXT = {
     ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java",
     ".kt", ".rb", ".php", ".cs", ".swift", ".vue", ".svelte",
+    ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx",
 }  # fmt: skip
 DOC_EXT = {".md", ".mdx", ".txt", ".rst"}
 SCHEMA_EXT = {".sql", ".prisma"}

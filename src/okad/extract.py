@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from okad.deps import FileFacts, reverse, scan
+from okad.deps import FileFacts, join_headers, reverse, scan
 from okad.model import LAYERS, Edge, EdgeKind, Node, StoryGraph
 
 LIMITS = {"screen": 12, "route": 16, "service": 16, "store": 6, "entity": 12, "external": 10}
@@ -44,6 +44,8 @@ class _Item:
 def extract_skeleton(root: Path, detect: dict[str, Any]) -> StoryGraph:
     root = root.resolve()
     facts, tables = scan(root, detect)
+    files = {f: sorted(x.imports) for f, x in facts.items() if "#" not in f}
+    facts = join_headers(facts)
     screens, routes = _entry_points(facts)
     nodes: list[Node] = []
     owners: dict[str, list[str]] = defaultdict(list)  # file -> node ids it implements
@@ -81,7 +83,7 @@ def extract_skeleton(root: Path, detect: dict[str, Any]) -> StoryGraph:
         summary=", ".join([*(f"{v} {k}" for k, v in counts.items() if v), f"{len(edges)} links found in code."]),
         nodes=nodes,
         edges=edges,
-        meta={"phase": "skeleton", **counts, "files": {f: sorted(x.imports) for f, x in facts.items() if "#" not in f}},
+        meta={"phase": "skeleton", **counts, "files": files},
     )
 
 

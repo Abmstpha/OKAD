@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from okad.deps import reach, reverse
+from okad.deps import reach, reverse, scan
 from okad.detect import detect
 from okad.extract import extract_skeleton, skeleton_brief, write_skeleton
 from okad.merge import merge_story
@@ -90,6 +90,37 @@ def test_http_clients_are_calls_not_routes(tmp_path: Path) -> None:
     )
     assert [n.id for n in graph.nodes if n.kind == "route"] == ["route:GET:/api/items"]
     assert ("screen:/Items", "calls", "route:GET:/api/items") in _links(graph)
+
+
+CPP_APP = {
+    "include/lp/solver.hpp": "#pragma once\nclass Solver {};\n",
+    "src/solver.cpp": '#include "lp/solver.hpp"\n#include "kkt.h"\n#  include <hiredis/hiredis.h>\nvoid solve() {}\n',
+    "src/kkt.h": "void factor();\n",
+    "src/kkt.c": '#include "kkt.h"\n#include "../extern/sort.h"\nvoid factor() {}\n',
+    "extern/sort.h": "#define SORT 1\n",
+    "app/main.cpp": '#include <lp/solver.hpp>\n#include <string.h>\n#include "util.h"\nint main() {}\n',
+    "compat/string.h": "#include <vector>\n",
+    "a/util.h": "struct A {};\n",
+    "b/util.h": "struct B {};\n",
+}
+
+
+def test_cpp_includes(tmp_path: Path) -> None:
+    _project(tmp_path, CPP_APP)
+    facts, _ = scan(tmp_path, detect(tmp_path))
+    assert {f: sorted(x.imports) for f, x in facts.items() if x.imports} == {
+        "src/solver.cpp": ["include/lp/solver.hpp", "src/kkt.h"],
+        "src/kkt.c": ["extern/sort.h", "src/kkt.h"],
+        "app/main.cpp": ["include/lp/solver.hpp"],
+    }
+
+
+def test_cpp_header_and_source_are_one_part(tmp_path: Path) -> None:
+    graph = _project(tmp_path, {**CPP_APP, "app/bench.cpp": '#include "lp/solver.hpp"\n#include "kkt.h"\nint main() {}\n'})
+    solver, kkt = "service:include/lp/solver.hpp", "service:src/kkt.h"
+    assert {(solver, "depends_on", kkt), (solver, "calls", "external:Redis")} <= _links(graph)
+    assert not [n.id for n in graph.nodes if n.id in ("service:src/solver.cpp", "service:src/kkt.c")]
+    assert "src/solver.cpp" in graph.meta["files"]
 
 
 def test_other_languages(tmp_path: Path) -> None:
