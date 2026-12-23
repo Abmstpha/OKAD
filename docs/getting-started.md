@@ -31,6 +31,8 @@ Open **your** project in Claude Code / Codex / Cursor and run:
 /okad
 ```
 
+In Codex, type `$okad` instead.
+
 Then open `okad-out/story.html`.
 
 ## What just happened?
@@ -59,7 +61,7 @@ Creates `~/.claude/skills/okad/SKILL.md` and `~/.claude/commands/okad.md`.
 ```bash
 okad install --platform codex
 cd ~/my-app && codex
-# then: /okad
+# then: $okad
 ```
 
 ### Cursor
