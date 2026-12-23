@@ -107,6 +107,10 @@ _TABLE_DEFS = (
     re.compile(r"""\b(?:pg|mysql|sqlite)Table\(\s*['"`](\w+)['"`]"""),
     re.compile(r"""__tablename__\s*=\s*['"](\w+)['"]"""),
 )
+_TABLE_DROP = re.compile(r"\bdrop\s+table\s+(?:if\s+exists\s+)?([^;]+)", re.IGNORECASE)
+_SQL_COMMENT = re.compile(r"--[^\n]*|/\*.*?\*/", re.DOTALL)
+_SQL_DOWN = re.compile(r"^--\s*(?:\+goose\s+down|\+migrate\s+down|migrate:down)\b", re.IGNORECASE | re.MULTILINE)
+_DOWN_FILE = re.compile(r"(?:^|[._-])(?:down|rollback|undo|revert)(?:[._-]|$)", re.IGNORECASE)
 _PRISMA_MODEL = re.compile(r"^model\s+(\w+)\s*\{", re.MULTILINE)
 _DJANGO_MODEL = re.compile(r"^class\s+(\w+)\([^)]*\bmodels\.Model\b", re.MULTILINE)
 # Name used in code -> table name, e.g. `export const orders = pgTable("order"`.
@@ -199,9 +203,30 @@ def scan(root: Path, detect: dict[str, Any]) -> tuple[dict[str, FileFacts], dict
     _see_through_barrels(facts)
     for rel in groups.get("schema", []):
         text = _read(root / rel) or ""
-        names = {m for p in (_TABLE_DEFS[0], _PRISMA_MODEL) for m in p.findall(text)}
-        tables.update({n.lower(): n for n in names})
+        tables.update({n.lower(): n for n in _PRISMA_MODEL.findall(text)})
+        for _, name, made in sorted(_table_changes(rel, text)):
+            if made:
+                tables[name.lower()] = name
+            else:
+                tables.pop(name.lower(), None)
     return facts, tables
+
+
+def _table_changes(rel: str, text: str) -> Iterator[tuple[int, str, bool]]:
+    """Tables made and dropped by a schema file, in order: (position, name, is made).
+
+    Migrations are read oldest first, so a table dropped by a later one is gone.
+    What a migration does on the way down is not part of the schema.
+    """
+    text = _SQL_COMMENT.sub(lambda m: " " * len(m[0]), _SQL_DOWN.split(text)[0])
+    for m in _TABLE_DEFS[0].finditer(text):
+        yield m.start(), m[1], True
+    if _DOWN_FILE.search(posixpath.basename(rel)):
+        return
+    for m in _TABLE_DROP.finditer(text):
+        for name in m[1].split(","):
+            if found := re.search(r"(\w+)[\"`\]]?\s*(?:cascade|restrict)?\s*$", name, re.IGNORECASE):
+                yield m.start(), found[1], False
 
 
 def _read(path: Path) -> str | None:

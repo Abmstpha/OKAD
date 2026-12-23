@@ -432,3 +432,34 @@ def test_rust_modules_crates_and_routes(tmp_path: Path) -> None:
     ids = {n.id for n in graph.nodes}
     assert {"route:GET,POST:/orders", "route:GET:/health", "route:GET:/ping", "route:CLI:/api", "external:PostgreSQL"} <= ids
     assert not any("CLI" in i and "db" in i for i in ids)
+
+
+SHOP_MIGRATIONS = {
+    "db/migrations/0001_first.sql": "create table orders (id int);\ncreate table coupons (id int);\ncreate table carts (id int);\n",
+    "db/migrations/0002_no_coupons.sql": 'DROP TABLE IF EXISTS "coupons" CASCADE;\ndrop table shop.carts, shop.baskets;\n',
+    "src/app/api/orders/route.ts": "export async function GET() { return sql`select * from orders` }\n",
+    "src/app/api/coupons/route.ts": "export async function GET() { return sql`select * from coupons` }\n",
+}
+
+
+def test_a_dropped_table_is_no_longer_a_table(tmp_path: Path) -> None:
+    graph = _project(tmp_path, SHOP_MIGRATIONS)
+    assert graph.meta["tables"] == 1
+    assert [n.id for n in graph.nodes if n.kind == "entity"] == ["table:orders"]
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        {"db/migrations/0003_coupons_again.sql": "create table coupons (id int, code text);\n"},
+        {"db/migrations/0002_no_coupons.sql": "drop table if exists coupons;\ncreate table coupons (id int);\n"},
+        {"db/migrations/0002_no_coupons.sql": "create table gifts (id int);\n-- +goose Down\ndrop table coupons;\n"},
+        {"db/migrations/0002_no_coupons.sql": "", "db/migrations/0001_first.down.sql": "drop table coupons;\n"},
+        {"db/migrations/0002_no_coupons.sql": "", "db/migrations/0001_first_rollback.sql": "drop table coupons;\n"},
+        {"db/migrations/0002_no_coupons.sql": "-- drop table coupons;\n"},
+    ],
+    ids=["made again", "replaced in one file", "down section", "down file", "rollback file", "comment"],
+)
+def test_a_table_that_is_made_again_or_only_dropped_on_the_way_down_stays(tmp_path: Path, later: dict[str, str]) -> None:
+    graph = _project(tmp_path, {**SHOP_MIGRATIONS, **later})
+    assert "table:coupons" in {n.id for n in graph.nodes}
