@@ -276,6 +276,12 @@ def _links(
     screen_match = _PathIndex({n: p for n, p in paths_of.items() if n.startswith("screen:")})
     declared = {f: {tables[t.lower()] for t in x.defines if t.lower() in tables} for f, x in facts.items() if x.defines}
     found: dict[_Link, tuple[int, int]] = {}
+    bases = sorted({base for f in facts.values() for base in f.bases})
+
+    def based(call: str) -> list[str]:
+        """The route behind a path that a client completes with its base, when only one fits."""
+        fits = {target for base in bases for target in route_match.find(base + call)}
+        return list(fits) if len(fits) == 1 else []
 
     def link(source: str, target: str, kind: str, hops: int) -> None:
         if source != target:
@@ -291,7 +297,7 @@ def _links(
                 for rel in layer:
                     f = facts[rel]
                     for call in f.calls:
-                        for target in route_match.find(call):
+                        for target in route_match.find(call) or (based(call) if call in f.client_calls else ()):
                             link(nid, target, "calls", hops)
                     if nid.startswith("screen:"):
                         for path in f.navigates:

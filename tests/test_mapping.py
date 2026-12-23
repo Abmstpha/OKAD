@@ -550,3 +550,71 @@ def test_tables_after_all_migrations(tmp_path: Path, files: dict[str, str], expe
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(text)
     assert sorted(scan(tmp_path, detect(tmp_path))[1].values()) == expect
+
+
+# A shop whose pages never write "/api": one helper adds it to every call.
+SHOP_HELPER = {
+    "src/lib/shop-api.ts": (
+        "export const shopApi = async <T,>(verb: string, url: string, sent?: object): Promise<T> =>\n"
+        "  (await fetch(`/api${url}`, { method: verb, body: JSON.stringify(sent) })).json();\n"
+    ),
+    "src/app/cart/page.tsx": (
+        'import { shopApi } from "@/lib/shop-api";\n'
+        "export default function Page() {\n"
+        '  const add = () => shopApi<Cart>("POST", "/carts", { item });\n'
+        "  const empty = () => shopApi('DELETE', `/carts/${cart.id}/items?all=${yes}`);\n"
+        '  const price = () => shopApi<Map<string, Price[]>>(\n    "GET",\n    "/prices",\n  );\n'
+        "  return <Cart add={add} empty={empty} price={price} />\n}\n"
+    ),
+    "src/app/api/carts/route.ts": "export async function POST() {}\n",
+    "src/app/api/carts/[id]/items/route.ts": "export async function DELETE() {}\n",
+    "src/app/api/prices/route.ts": "export async function GET() {}\n",
+    "src/app/api/stock/route.ts": "export async function GET() {}\n",
+}
+
+
+def _calls(graph: StoryGraph, source: str = "screen:/cart") -> list[str]:
+    return sorted(target for start, kind, target in _links(graph) if start == source and kind == "calls")
+
+
+def test_calls_through_a_helper_that_adds_the_prefix_reach_their_routes(tmp_path: Path) -> None:
+    graph = _project(tmp_path, SHOP_HELPER)
+    assert _calls(graph) == ["route:DELETE:/api/carts/:id/items", "route:GET:/api/prices", "route:POST:/api/carts"]
+
+
+def test_a_client_with_a_base_url_reaches_its_routes(tmp_path: Path) -> None:
+    files = {
+        **SHOP_HELPER,
+        "src/lib/shop-api.ts": 'export const client = axios.create({ baseURL: "/api" });\n',
+        "src/app/cart/page.tsx": (
+            'import { client } from "@/lib/shop-api";\n'
+            'export default function Page() { return <Cart add={() => client.post("/carts")} stock={() => client.get(`/stock`)} /> }\n'
+        ),
+    }
+    assert _calls(_project(tmp_path, files)) == ["route:GET:/api/stock", "route:POST:/api/carts"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"src/lib/shop-api.ts": "export const shopApi = (verb: string, url: string) => fetch(url, { method: verb });\n"},
+        {"src/app/cart/page.tsx": 'export default function Page() { return <Cart add={() => log("POST", "/carts")} /> }\n'},
+        {"src/app/cart/page.tsx": 'export default function Page() { return <Cart add={() => shopApi("POST", "/coupons")} /> }\n'},
+        {"src/app/cart/page.tsx": 'export default function Page() { return <Cart add={() => shopApi("POST", path)} /> }\n'},
+        {"src/app/cart/page.tsx": 'export default function Page() { return <Cart add={() => shopApi("POST", "https://pay.example/carts")} /> }\n'},
+        {"src/app/cart/page.tsx": 'export default function Page() { return <Cart add={() => fetch("/carts")} /> }\n'},
+        {
+            "src/lib/old.ts": "export const old = (path: string) => fetch(`/v1${path}`);\n",
+            "src/app/v1/carts/route.ts": "export async function POST() {}\n",
+        },
+    ],
+    ids=["no prefix anywhere", "not a client", "no such route", "path in a variable", "another site", "plain fetch", "two prefixes fit"],
+)
+def test_a_call_is_not_linked_on_a_guess(tmp_path: Path, change: dict[str, str]) -> None:
+    graph = _project(tmp_path, {**SHOP_HELPER, **change})
+    assert not [target for target in _calls(graph) if target.endswith("/carts")]
+
+
+def test_a_path_written_in_full_still_wins(tmp_path: Path) -> None:
+    page = 'export default function Page() { return <Cart add={() => shopApi("POST", "/api/carts")} /> }\n'
+    assert _calls(_project(tmp_path, {**SHOP_HELPER, "src/app/cart/page.tsx": page})) == ["route:POST:/api/carts"]
