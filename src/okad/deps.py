@@ -69,17 +69,25 @@ _RS_NAMED = re.compile(
 )
 _CROW_ROUTE = re.compile(r"""\bCROW_(?:BP_)?ROUTE\(\s*\w+\s*,\s*"([^"\n]*)"\s*\)(?:\s*\.methods\(([^)]*)\))?""")
 
+# Type arguments before a call, `<Cart>` or `<Map<string, Cart[]>>`. Bounded, so an unclosed `<` costs nothing.
+_TYPE_ARGS = r"(?:<(?:[^<>()\n]|<[^<>()\n]{0,80}>){0,160}>)?"
 # `x.get("/path"` is a route when x is a router and an outgoing call when x is an HTTP client.
 _VERB_CALL = re.compile(
-    rf"""\.\s*({VERBS}|all|route|handle|handlefunc)\s*(?:<[^>()\n]*>)?\(\s*f?['"`]([^'"`\n]*)['"`]""", re.IGNORECASE
+    rf"""\.\s*({VERBS}|all|route|handle|handlefunc)\s*{_TYPE_ARGS}\(\s*f?['"`]([^'"`\n]*)['"`]""", re.IGNORECASE
+)
+# `api("POST", "/carts")`: the method first, as helpers around fetch take it.
+_METHOD_CALL = re.compile(rf"""(?<![\w$])([\w$]+)[ \t]*{_TYPE_ARGS}\(\s*['"](?:{VERBS})['"]\s*,\s*['"`]([^'"`\n]+)['"`]""", re.IGNORECASE)
+# What a client puts in front of every path: fetch(`/api${url}`) or baseURL: "/api".
+_CLIENT_BASE = re.compile(
+    r"""\b(?:fetch|axios|ky)\s*\(\s*`(/[\w./-]{0,80}[\w.-])\$\{[\w.$]{1,80}\}`|\bbaseURL\s*[:=]\s*['"`](/[\w./-]{0,80}[\w.-])['"`]"""
 )
 _RECEIVER = re.compile(r"(@?)([\w$]+)\s*$")
 _ROUTER = re.compile(r"(?:app|router|server|svr|fastify|mux|bp|blueprint|group|hono|routes?)$|^[reg]$", re.IGNORECASE)
-_CLIENT = re.compile(r"(?:axios|api|client|http|ky|requests)$", re.IGNORECASE)
+_CLIENT = re.compile(r"(?:axios|api|client|http|ky|requests?)$", re.IGNORECASE)
 _GO_PATTERN = re.compile(r"^(GET|POST|PUT|PATCH|DELETE)\s+(/.*)$")
 _ROUTE_METHODS = re.compile(r"methods\s*=\s*[\[(]([^\])]*)")
 _ROUTER_PREFIX = re.compile(r"""(?:APIRouter|Blueprint)\([^)]*?(?:url_)?prefix\s*=\s*['"]([^'"\n]+)['"]""")
-_NEST_ROUTE = re.compile(r"""^\s*@(Get|Post|Put|Patch|Delete|All)\(\s*(?:['"`]([^'"`\n]*)['"`])?\s*\)""", re.MULTILINE)
+_NEST_ROUTE = re.compile(r"""^[ \t]*@(Get|Post|Put|Patch|Delete|All)\(\s*(?:['"`]([^'"`\n]*)['"`])?\s*\)""", re.MULTILINE)
 _NEST_CONTROLLER = re.compile(r"""@Controller\(\s*['"`]([^'"`\n]*)['"`]""")
 _SPRING_ROUTE = re.compile(r"""@(Get|Post|Put|Patch|Delete)Mapping(?:\(\s*(?:(?:value|path)\s*=\s*)?"([^"\n]*)")?""")
 _SPRING_PREFIX = re.compile(r"""@RequestMapping\(\s*(?:(?:value|path)\s*=\s*)?"([^"\n]*)\"""")
@@ -88,7 +96,7 @@ _DJANGO_ROUTE = re.compile(r"""\b(?:re_)?path\(\s*r?['"]([^'"\n]*)['"]\s*,""")
 _CLI_COMMAND = re.compile(r"""@\w*(?:app|cli|main|group)\w*\.command\(\s*['"]([\w:-]+)['"]|\.add_parser\(\s*['"]([\w:-]+)['"]""")
 _NEXT_METHOD = re.compile(r"export\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b")
 
-_FETCH = re.compile(r"""\b(?:fetch|useFetch|useSWR|axios|ky)\s*(?:<[^>()\n]*>)?\(\s*['"`]([^'"`\n]+)['"`]""")
+_FETCH = re.compile(rf"""\b(?:fetch|useFetch|useSWR|axios|ky)\s*{_TYPE_ARGS}\(\s*['"`]([^'"`\n]+)['"`]""")
 _API_LITERAL = re.compile(r"""['"`}](/(?:api|v\d)/[^'"`\n]*)['"`]""")
 _NAVIGATE = re.compile(r"""(?:href=|to=|push\(|replace\(|redirect\(|navigate\()\{?\s*['"`](/[^'"`\n]*)['"`]""")
 
@@ -176,6 +184,8 @@ class FileFacts:
     services: set[str] = field(default_factory=set)
     routes: list[tuple[str, str]] = field(default_factory=list)
     calls: set[str] = field(default_factory=set)
+    client_calls: set[str] = field(default_factory=set)  # the calls made through a client, which may add a base
+    bases: set[str] = field(default_factory=set)  # what a client defined here puts in front of every path
     navigates: set[str] = field(default_factory=set)
     table_refs: set[tuple[str, bool]] = field(default_factory=set)  # (name in code, is write)
     defines: set[str] = field(default_factory=set)
@@ -306,9 +316,13 @@ def _read_uses(f: FileFacts, rel: str, text: str, resolver: Resolver) -> None:
     _read_names(f, rel, text, resolver)
 
     urls = [m[1] for m in _FETCH.finditer(text)]
+    through_client = [m[2] for m in _METHOD_CALL.finditer(text) if _CLIENT.search(m[1])]
     for m in _VERB_CALL.finditer(text):
         if (who := _RECEIVER.search(text, max(0, m.start() - 40), m.start())) and _CLIENT.search(who[2]):
-            urls.append(m[2])
+            through_client.append(m[2])
+    urls += through_client
+    f.client_calls = {p for u in through_client if u.startswith("/") and (p := url_path(u))}
+    f.bases = {a or b for a, b in _CLIENT_BASE.findall(text)}
     if rel.endswith(JS_EXT) and not f.routes:
         urls += _API_LITERAL.findall(text)
     f.calls = {p for u in urls if (p := url_path(u))}

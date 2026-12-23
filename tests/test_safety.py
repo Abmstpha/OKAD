@@ -12,6 +12,7 @@ import pytest
 
 from okad.deps import MAX_BYTES, scan
 from okad.detect import detect
+from okad.extract import extract_skeleton
 from okad.install import install
 from okad.model import Node, StoryGraph
 from okad.viz import render_html
@@ -125,3 +126,43 @@ def test_readme_works_outside_github() -> None:
 
 def test_packaged_skill_matches_the_source() -> None:
     assert (REPO / "skill/SKILL.md").read_bytes() == (REPO / "src/okad/_skill/SKILL.md").read_bytes()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "api(" * 149_000,
+        'api("POST", ' * 45_000,
+        'api("POST", "/a' * 35_000,
+        "api<" * 140_000,
+        "fetch<" * 95_000,
+        "client.get<" * 50_000,
+        "api<" + "Map<" * 120_000 + ">(",
+        "api" + " " * 500_000 + "(",
+        "fetch(`/" + "a" * 500_000,
+        "fetch(`/api${" * 45_000,
+        "baseURL:" * 70_000,
+        'baseURL: "/' + "a/" * 250_000,
+        'api("POST", "/' + "a/" * 250_000 + '")',
+        "api('GET', `/a/${" + "b" * 500_000,
+        'api("\x00", "/\ufffd")\napi("POST", "/\u0637\u0644\u0628")\napi(, )\napi("POST",)\n',
+        "x" * 590_000,
+        "\n" * 590_000,
+    ],
+    ids=[
+        "empty", "open calls", "no path", "open path", "open type", "open fetch type", "open verb type", "deep type",
+        "long gap", "long url", "open template", "many bases", "long base", "long path", "long part", "odd bytes",
+        "one long word", "blank lines",
+    ],
+)  # fmt: skip
+def test_hostile_typescript_is_read_quickly(tmp_path: Path, text: str) -> None:
+    assert len(text.encode()) < MAX_BYTES
+    for name in ("src/app/cart/page.tsx", "src/lib/api.ts"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    (tmp_path / "src/app/api/carts").mkdir(parents=True)
+    (tmp_path / "src/app/api/carts/route.ts").write_text("export async function POST() {}\n")
+    start = time.process_time()
+    extract_skeleton(tmp_path, detect(tmp_path))
+    assert time.process_time() - start < 10
