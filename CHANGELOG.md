@@ -12,6 +12,8 @@ OKAD follows [Semantic Versioning](https://semver.org/).
 - Richer multi-language extractors (Go, Rails, Nest deeper)
 - SVG / GraphML export
 
+## [0.14.0] — 2026-12-23
+
 ### Added
 
 - `okad diff` shows what changed between two story maps (@eminyous, #3)
