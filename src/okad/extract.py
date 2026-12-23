@@ -35,6 +35,7 @@ _ASIDE = re.compile(
     re.IGNORECASE,
 )
 _PRIVATE_DIRS = {"detail", "details", "internal", "impl"}
+_TOOLING_DIRS = {"scripts", "script", "tools", "tooling", "bin", "ops", "devtools"}
 _UI_DIRS = {"components", "ui", "hooks", "styles", "icons", "assets", "i18n", "locales"}
 
 
@@ -209,6 +210,8 @@ def _entry_node(kind: str, layer: str, prefix: str, group: list[_Item]) -> Node:
         meta["method"] = ",".join(methods)
     if not single:
         meta["count"] = len(group)
+        # The map draws one box, and `okad explain` can still name what is inside it.
+        meta["paths"] = [" ".join(filter(None, (",".join(it.methods), it.path))) for it in sorted(group, key=lambda i: i.path)]
     return Node(nid, label, kind, layer, source=group[0].files[0].split("#")[0], meta=meta)  # type: ignore[arg-type]
 
 
@@ -221,6 +224,13 @@ def _modules(
     services: list[tuple[float, str]] = []
     stores: list[tuple[float, str]] = []
     others: list[tuple[float, str]] = []
+    # What the screens and routes reach. A database helper that only tooling uses is not a store of the app.
+    reached: set[str] = set()
+    queue = [f for f in facts if f.split("#")[0] in entry]
+    while queue:
+        new = [t for t in facts[queue.pop()].imports if t in facts and t not in reached]
+        reached.update(new)
+        queue += new
     for rel, f in facts.items():
         base, ext = posixpath.splitext(rel)
         *dirs, stem = base.split("/")
@@ -232,7 +242,7 @@ def _modules(
         score = min(fan_in, 8) + 2 * min(len(entry_users.get(rel, ())), 20) + 3 * len(f.services) + min(len(f.imports), 5)
         if near & _STORE_WORDS:
             # Files that only declare tables are covered by the table nodes.
-            if not (has_tables and f.defines) or f.services:
+            if (not (has_tables and f.defines) or f.services) and not (reached and rel not in reached and _TOOLING_DIRS & set(dirs)):
                 stores.append((score, rel))
         elif near & _SERVICE_WORDS:
             services.append((score + 8, rel))

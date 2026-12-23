@@ -233,6 +233,7 @@ def _add_skeleton(skeleton: StoryGraph, nodes: dict[str, Node]) -> dict[str, Edg
         same = covers.get((source_file(n.source), n.layer), []) if n.source else []
         if n.id in nodes:
             alias[n.id] = n.id
+            nodes[n.id].meta = {**n.meta, **nodes[n.id].meta}  # a renamed group still knows what it holds
         elif not same:
             alias[n.id] = n.id
             nodes[n.id] = n

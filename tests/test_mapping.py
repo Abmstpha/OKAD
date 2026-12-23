@@ -11,7 +11,7 @@ from okad.detect import detect
 from okad.extract import extract_skeleton, skeleton_brief, write_skeleton
 from okad.merge import merge_story
 from okad.model import StoryGraph
-from okad.query import file_deps, path_between, query
+from okad.query import explain, file_deps, path_between, query
 
 
 def _project(root: Path, files: dict[str, str]) -> StoryGraph:
@@ -463,3 +463,64 @@ def test_a_dropped_table_is_no_longer_a_table(tmp_path: Path) -> None:
 def test_a_table_that_is_made_again_or_only_dropped_on_the_way_down_stays(tmp_path: Path, later: dict[str, str]) -> None:
     graph = _project(tmp_path, {**SHOP_MIGRATIONS, **later})
     assert "table:coupons" in {n.id for n in graph.nodes}
+
+
+SHOP_WITH_TOOLING = {
+    "src/app/api/orders/route.ts": 'import { all } from "../../../orders/repository";\nexport async function GET() { return all() }\n',
+    "src/orders/repository.ts": "export const all = () => []\n",
+    # Tooling with its own database helper, used by more files than the store of the app.
+    "tools/database.ts": 'import pg from "pg";\nexport const connect = () => new pg.Pool()\n',
+    **{f"tools/task{i}.ts": 'import { connect } from "./database";\nexport const run = () => connect()\n' for i in range(9)},
+}
+
+
+def _stores(graph: StoryGraph) -> list[str]:
+    return sorted(n.id for n in graph.nodes if n.kind == "store")
+
+
+def test_a_database_helper_that_only_tooling_uses_is_not_a_store(tmp_path: Path) -> None:
+    assert _stores(_project(tmp_path, SHOP_WITH_TOOLING)) == ["store:src/orders/repository.ts"]
+
+
+def test_a_tooling_store_stays_when_the_app_uses_it_or_has_no_way_in(tmp_path: Path) -> None:
+    used = 'import { connect } from "../../../../tools/database";\nexport async function GET() { return connect() }\n'
+    graph = _project(tmp_path / "used", {**SHOP_WITH_TOOLING, "src/app/api/stock/route.ts": used})
+    assert "store:tools/database.ts" in _stores(graph)
+    only_tools = {rel: text for rel, text in SHOP_WITH_TOOLING.items() if rel.startswith("tools/")}
+    assert _stores(_project(tmp_path / "plain", only_tools)) == ["store:tools/database.ts"]
+    # A worker is part of the app even when no route calls it.
+    worker = {"worker/database.ts": SHOP_WITH_TOOLING["tools/database.ts"], "worker/main.ts": 'import { connect } from "./database";\nexport const run = () => connect()\n'}
+    assert "store:worker/database.ts" in _stores(_project(tmp_path / "worker", {**SHOP_WITH_TOOLING, **worker}))
+
+
+def _big_shop(tmp_path: Path) -> StoryGraph:
+    files = {
+        f"src/app/api/{area}/{name}/route.ts": "export async function GET() {}\n"
+        for area in ("orders", "carts", "stock", "coupons", "refunds", "reviews")
+        for name in ("list", "one", "count", "export", "search", "archive", "empty")
+    }
+    files["src/app/api/carts/empty/route.ts"] = "export async function POST() {}\nexport async function DELETE() {}\n"
+    return _project(tmp_path, files)
+
+
+def test_a_group_still_names_every_route_inside_it(tmp_path: Path) -> None:
+    graph = _big_shop(tmp_path)
+    groups = [n for n in graph.nodes if n.kind == "route" and "count" in n.meta]
+    assert groups and all(len(n.meta["paths"]) == n.meta["count"] for n in groups)
+    carts = next(n for n in groups if n.meta["path"] == "/api/carts/*")
+    assert "POST,DELETE /api/carts/empty" in carts.meta["paths"]
+    # The brief for the model stays one line per group.
+    assert "/api/carts/empty" not in skeleton_brief(graph)
+
+
+def test_one_route_of_a_group_can_be_asked_for(tmp_path: Path) -> None:
+    skeleton = _big_shop(tmp_path)
+    renamed = {"id": "route:/api/carts/*", "label": "Cart routes", "kind": "route", "layer": "interface"}
+    for graph in (skeleton, merge_story(skeleton, {"nodes": [renamed]})):
+        answer = explain("/api/carts/empty", graph)
+        assert answer.splitlines()[0].startswith(("/api/carts/* (7 routes)", "Cart routes"))
+        assert "  holds: GET /api/carts/archive, GET /api/carts/count, POST,DELETE /api/carts/empty, GET /api/carts/export," in answer
+        assert "/api/carts/empty" in query("which route can empty something?", graph)
+    many = {f"src/app/api/big/r{i}/route.ts": "export async function GET() {}\n" for i in range(40)}
+    assert "GET /api/big/r27, GET /api/big/r28 +18\n" in query("big", _project(tmp_path / "many", {**NEXT_APP, **many}))
+    assert "holds" not in explain("orders", _project(tmp_path / "small", NEXT_APP))

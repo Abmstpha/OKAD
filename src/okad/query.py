@@ -24,7 +24,7 @@ def query(question: str, graph: StoryGraph, budget: int = 600) -> str:
     stories = [(_score(words, name, text), line) for name, text, line in _stories(graph, names)]
     lines += [line for score, line in sorted(stories, key=lambda s: -s[0])[:3] if score]
 
-    scored = [(_score(words, n.label, f"{n.id} {n.summary} {n.source or ''}"), n) for n in graph.nodes if n.kind != "layer"]
+    scored = [(_score(words, n.label, f"{n.id} {n.summary} {n.source or ''} {' '.join(_held(n))}"), n) for n in graph.nodes if n.kind != "layer"]
     top = [n for score, n in sorted(scored, key=lambda s: (-s[0], s[1].id))[:5] if score]
     links = _links(graph)
     lines += [_describe(n, links, names) for n in top]
@@ -63,7 +63,7 @@ def explain(name: str, graph: StoryGraph) -> str:
     names = _names(graph)
     if node := _resolve(graph, name):
         inside = [j.name for j in graph.journeys if any(s.node_id == node.id for s in j.steps)]
-        text = _describe(node, _links(graph), names, limit=20)
+        text = _describe(node, _links(graph), names, limit=20, whole=True)
         return text + (f"\n  in journeys: {', '.join(inside)}" if inside else "")
     for title, _, line in _stories(graph, names):
         if name.lower() in title.lower():
@@ -138,9 +138,14 @@ def _stories(graph: StoryGraph, names: dict[str, str]) -> Iterator[tuple[str, st
         yield a.name, text, f"agent {a.name}: {a.summary or a.role}" + (f" | tools: {tools}" if tools else "")
 
 
-def _describe(n: Node, links: dict[str, list[tuple[str, str, bool]]], names: dict[str, str], limit: int = 8) -> str:
+def _describe(
+    n: Node, links: dict[str, list[tuple[str, str, bool]]], names: dict[str, str], limit: int = 8, *, whole: bool = False
+) -> str:
     source = f" @{n.source}" if n.source else ""
     lines = [f"{n.label} ({n.kind}){source}" + (f": {n.summary}" if n.summary else "")]
+    if held := _held(n):
+        cut = len(held) if whole else limit
+        lines.append(f"  holds: {', '.join(held[:cut])}" + (f" +{len(held) - cut}" if len(held) > cut else ""))
     for title, outgoing in (("to", True), ("from", False)):
         found = [f"{names[other]} ({kind})" for other, kind, forward in links[n.id] if forward == outgoing]
         if found:
@@ -149,12 +154,18 @@ def _describe(n: Node, links: dict[str, list[tuple[str, str, bool]]], names: dic
     return "\n".join(lines)
 
 
+def _held(n: Node) -> list[str]:
+    """The routes or screens that a grouped node stands for."""
+    return [str(p) for p in n.meta.get("paths") or ()]
+
+
 def _resolve(graph: StoryGraph, needle: str) -> Node | None:
     low = needle.lower()
     nodes = [n for n in graph.nodes if n.kind != "layer"]
     tests = (
         lambda n: needle == n.id,
         lambda n: low == n.label.lower(),
+        lambda n: any(low == held.lower().split()[-1] for held in _held(n)),
         lambda n: low in n.label.lower(),
         lambda n: low in n.id.lower(),
     )
