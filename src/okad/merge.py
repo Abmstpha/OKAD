@@ -227,10 +227,10 @@ def _add_skeleton(skeleton: StoryGraph, nodes: dict[str, Node]) -> dict[str, Edg
     covers: dict[tuple[str, str], list[str]] = {}
     for n in nodes.values():
         if n.source:
-            covers.setdefault((_file(n.source), n.layer), []).append(n.id)
+            covers.setdefault((source_file(n.source), n.layer), []).append(n.id)
     alias: dict[str, str] = {}
     for n in skeleton.nodes:
-        same = covers.get((_file(n.source), n.layer), []) if n.source else []
+        same = covers.get((source_file(n.source), n.layer), []) if n.source else []
         if n.id in nodes:
             alias[n.id] = n.id
         elif not same:
@@ -246,7 +246,7 @@ def _add_skeleton(skeleton: StoryGraph, nodes: dict[str, Node]) -> dict[str, Edg
     return edges
 
 
-def _file(source: str) -> str:
+def source_file(source: str) -> str:
     return re.sub(r":[\d:-]+$", "", source).removeprefix("./")
 
 

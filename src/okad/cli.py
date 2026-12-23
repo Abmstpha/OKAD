@@ -11,6 +11,7 @@ from rich.console import Console
 
 from okad import __version__
 from okad.detect import detect, summarize_detect, write_detect
+from okad.diff import story_diff
 from okad.extract import extract_skeleton, write_skeleton
 from okad.merge import load_story, merge_story, save_story
 from okad.model import StoryGraph
@@ -177,6 +178,15 @@ def explain_cmd(
 ) -> None:
     """Explain a node or journey in plain language."""
     print(explain_node(name, _load(graph)))
+
+
+@app.command("diff")
+def diff_cmd(
+    old: Annotated[Path, typer.Argument(help="story.json from before")],
+    new: Annotated[Path, typer.Argument(help="story.json from after")] = DEFAULT_GRAPH,
+) -> None:
+    """Show which parts, links and stories changed between two maps."""
+    print(story_diff(_load(old), _load(new)))
 
 
 @app.command("deps")

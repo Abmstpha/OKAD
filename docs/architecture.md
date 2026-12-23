@@ -10,6 +10,7 @@ OKAD/
 │   ├── merge.py        # draft → StoryGraph + caps
 │   ├── model.py        # dataclasses
 │   ├── query.py        # query / path / explain
+│   ├── diff.py         # what changed between two story.json files
 │   ├── report.py       # STORY_REPORT.md
 │   ├── viz.py          # story.html
 │   ├── install.py      # skill installers
