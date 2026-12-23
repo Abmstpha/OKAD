@@ -50,6 +50,7 @@ _C_SYSTEM = {
     "stdarg", "stdatomic", "stdbool", "stddef", "stdint", "stdio", "stdlib", "string", "strings", "syslog", "termios",
     "tgmath", "threads", "time", "uchar", "unistd", "wchar", "wctype", "windows",
 }  # fmt: skip
+_RS_RESOURCE = re.compile(r"""\bweb::resource\(\s*"([^"\n]*)"\s*\)""")
 _CROW_ROUTE = re.compile(r"""\bCROW_(?:BP_)?ROUTE\(\s*\w+\s*,\s*"([^"\n]*)"\s*\)(?:\s*\.methods\(([^)]*)\))?""")
 
 # `x.get("/path"` is a route when x is a router and an outgoing call when x is an HTTP client.
@@ -419,14 +420,7 @@ def service_of(spec: str, ext: str = "") -> str | None:
 def _routes(rel: str, text: str) -> Iterator[tuple[str, str, int]]:
     """Yield (method, path, offset) for every route or command registered in the file."""
     if rel.endswith(".rs"):
-        for m in _RS_ROUTE.finditer(text):
-            after = re.split(r"\.route\(|;|\n\}", text[m.end() : m.end() + 300], maxsplit=1)[0]
-            verbs = [m[2]] if m[2] else re.findall(rf"\b({VERBS})\(", after)
-            if not _commented(text, m.start()):
-                yield ",".join(dict.fromkeys(v.upper() for v in verbs)) or "ANY", _join("", m[1] or m[3]), m.start()
-        is_program = re.search(r"(^|/)(main|(bin|examples)/[^/]+)\.rs$", rel)
-        if is_program and (m := re.search(r"^(?:pub\s+)?(?:async\s+)?fn\s+main\s*\(", text, re.MULTILINE)):
-            yield "CLI", _program(rel), m.start()
+        yield from ((method, path, at) for method, path, at, _ in _rust_routes(rel, text))
         return
     prefix = m[1] if (m := _ROUTER_PREFIX.search(text)) else ""
     for m in _VERB_CALL.finditer(text):
@@ -462,6 +456,36 @@ def _routes(rel: str, text: str) -> Iterator[tuple[str, str, int]]:
     if ".command(" in text or ".add_parser(" in text:
         for m in _CLI_COMMAND.finditer(text):
             yield "CLI", "/" + (m[1] or m[2]), m.start()
+
+
+def _rust_routes(rel: str, text: str) -> Iterator[tuple[str, str, int, str]]:
+    """Yield (method, path, offset, code that names the handler) for Axum and Actix routes and for `main`."""
+    for m in sorted([*_RS_ROUTE.finditer(text), *_RS_RESOURCE.finditer(text)], key=lambda m: m.start()):
+        if _commented(text, m.start()):
+            continue
+        if m.re is _RS_ROUTE and m[2]:
+            handler = re.compile(r"\bfn\s+(\w+)").search(text, m.end(), m.end() + 500)
+            yield m[2].upper(), _join("", m[3]), m.start(), handler[1] if handler else ""
+            continue
+        code, outer = _rest_of_call(text, m.end())
+        verbs = re.findall(rf"\b({VERBS})(?:_service)?\(", outer) + re.findall(rf"\bweb::({VERBS})\(", code)
+        yield ",".join(dict.fromkeys(v.upper() for v in verbs)) or "ANY", _join("", m[1]), m.start(), code
+    is_program = re.search(r"(^|/)(main|(bin|examples)/[^/]+)\.rs$", rel)
+    if is_program and (m := re.search(r"^(?:pub\s+)?(?:async\s+)?fn\s+main\s*\(", text, re.MULTILINE)):
+        yield "CLI", _program(rel), m.start(), "main"
+
+
+def _rest_of_call(text: str, at: int, limit: int = 1000) -> tuple[str, str]:
+    """The code from `at` to the end of the call around it, whole and without inner arguments."""
+    depth, outer, last = 0, "", at
+    for m in re.compile(r"[();]").finditer(text, at, at + limit):
+        if depth == 0:
+            outer += text[last : m.end()]
+            if m[0] != "(":
+                return text[at : m.start()], outer
+        depth += (m[0] == "(") - (m[0] == ")")
+        last = m.end()
+    return text[at : at + limit], outer
 
 
 def _program(rel: str) -> str:

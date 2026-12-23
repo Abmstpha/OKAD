@@ -109,6 +109,29 @@ def test_other_languages(tmp_path: Path) -> None:
     assert ("route:GET:/v1/stock", "depends_on", "service:java/com/shop/stock/StockService.java") in links
 
 
+def test_actix_resources_are_routes(tmp_path: Path) -> None:
+    files = {
+        "src/server.rs": (
+            "use actix_web::{get, web, App};\nuse crate::order_service::list;\n\n"
+            '#[get("/hello/{name}")]\n#[tracing::instrument]\npub(crate) async fn hello() {}\n\n'
+            "fn config(cfg: &mut web::ServiceConfig) {\n"
+            '    cfg.service(hello)\n        .route("/count", web::get().to(hello))\n'
+            '        .service(web::resource("/orders").route(web::get().to(list)).route(web::post().to(hello)))\n'
+            '        .service(web::resource("/any").to(hello))\n'
+            '        .service(web::resource("/unknown").to(made_by_a_macro));\n}\n'
+        ),
+        "src/order_service.rs": "pub async fn list() {}\n",
+    }
+    graph = _project(tmp_path, files)
+    assert sorted(n.id for n in graph.nodes if n.kind == "route") == [
+        "route:/any",
+        "route:/unknown",
+        "route:GET,POST:/orders",
+        "route:GET:/count",
+        "route:GET:/hello/{name}",
+    ]
+
+
 def test_a_few_plain_scripts_still_make_a_map(tmp_path: Path) -> None:
     graph = _project(tmp_path, {"run.py": "import steps\n\ndef main():\n    steps.go()\n", "steps.py": "def go():\n    pass\n"})
     assert ("service:run.py", "depends_on", "service:steps.py") in _links(graph)
