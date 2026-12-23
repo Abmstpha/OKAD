@@ -109,6 +109,36 @@ def test_other_languages(tmp_path: Path) -> None:
     assert ("route:GET:/v1/stock", "depends_on", "service:java/com/shop/stock/StockService.java") in links
 
 
+def test_axum_routes_have_their_own_facts(tmp_path: Path) -> None:
+    graph = _project(
+        tmp_path,
+        {
+            "schema.sql": "create table orders (id int);\ncreate table users (id int);\n",
+            "src/main.rs": (
+                "mod handlers;\nmod user_service;\nuse axum::{\n    routing::{get, post},\n    Router,\n};\n"
+                "use handlers::orders;\nuse redis::Client as Cache;\n\n"
+                "async fn health<S>(s: S)\nwhere\n    S: Send,\n{\n    Cache::open();\n}\n\n"
+                "pub async fn users(_: Admin) {}\n\nstruct Admin;\nimpl<S> FromRequestParts<S> for Admin {\n"
+                "    fn check() { crate::user_service::all() }\n}\n\n"
+                "fn app() -> Router {\n    Router::new()\n"
+                '        .route("/health", get(health))\n'
+                '        // .route("/old", get(health))\n'
+                '        .route(\n            "/orders/{id}",\n            get(orders::show).post(|| async { map.delete(1) }),\n        )\n'
+                '        .route("/users", axum::routing::get(users))\n}\n'
+            ),
+            "src/handlers/mod.rs": "pub mod orders;\n",
+            "src/handlers/orders.rs": 'pub async fn show() { sqlx::query("select * from orders") }\n',
+            "src/user_service.rs": 'pub fn all() { sqlx::query("select * from users") }\n',
+        },
+    )
+    links = {(s, t) for s, _, t in _links(graph) if s.startswith("route:")}
+    assert links == {
+        ("route:GET:/health", "external:Redis"),
+        ("route:GET,POST:/orders/{id}", "service:src/handlers/orders.rs"),
+        ("route:GET:/users", "service:src/user_service.rs"),
+    }
+
+
 def test_actix_resources_are_routes(tmp_path: Path) -> None:
     files = {
         "src/server.rs": (
@@ -130,6 +160,11 @@ def test_actix_resources_are_routes(tmp_path: Path) -> None:
         "route:GET:/count",
         "route:GET:/hello/{name}",
     ]
+    # A handler that is not found keeps the links of its file.
+    assert _links(graph) == {
+        ("route:GET,POST:/orders", "depends_on", "service:src/order_service.rs"),
+        ("route:/unknown", "depends_on", "service:src/order_service.rs"),
+    }
 
 
 def test_a_few_plain_scripts_still_make_a_map(tmp_path: Path) -> None:

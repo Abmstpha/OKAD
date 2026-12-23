@@ -11,7 +11,7 @@ from bisect import bisect_right
 from collections import defaultdict, deque
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
-from itertools import pairwise
+from itertools import pairwise, zip_longest
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +51,14 @@ _C_SYSTEM = {
     "tgmath", "threads", "time", "uchar", "unistd", "wchar", "wctype", "windows",
 }  # fmt: skip
 _RS_RESOURCE = re.compile(r"""\bweb::resource\(\s*"([^"\n]*)"\s*\)""")
+_RS_HANDLER = re.compile(rf"(?:\A|\b(?:{VERBS}|any|to)\()\s*([a-z_]\w*)\s*(?=[,)]|\Z)")
+_RS_NAME = re.compile(r"(\w+)((?:::\w+)*)")
+_RS_RENAME = re.compile(r"\b(\w+)\s+as\s+(\w+)")
+_RS_NAMED = re.compile(
+    r"^(?:pub(?:\([^)\n]*\))?\s+)?(?:(?:async|const|unsafe)\s+)*(?:fn|struct|enum|trait|type|const|static|mod)\s+(\w+)"
+    r"|^(?:unsafe\s+)?impl\b(?:[^{\n]{0,200}\bfor\s+|\s*(?:<[^{\n]{0,200}>)?\s*)(?:\w+::)*(\w+)",
+    re.MULTILINE,
+)
 _CROW_ROUTE = re.compile(r"""\bCROW_(?:BP_)?ROUTE\(\s*\w+\s*,\s*"([^"\n]*)"\s*\)(?:\s*\.methods\(([^)]*)\))?""")
 
 # `x.get("/path"` is a route when x is a router and an outgoing call when x is an HTTP client.
@@ -167,9 +175,10 @@ def scan(root: Path, detect: dict[str, Any]) -> tuple[dict[str, FileFacts], dict
     for rel in code:
         if (text := _read(root / rel)) is not None:
             facts[rel] = _read_facts(rel, text, resolver, tables)
-            # C++ and Rust handlers cannot be split this way, so their routes keep the facts of the file.
-            if len(facts[rel].routes) > 1 and not rel.endswith((*C_EXT, ".rs")):
-                facts |= _split_routes(rel, text, facts[rel], resolver)
+            # C++ handlers cannot be split this way, so their routes keep the facts of the file.
+            if len(facts[rel].routes) > 1 and not rel.endswith(C_EXT):
+                split = _split_rust_routes if rel.endswith(".rs") else _split_routes
+                facts |= split(rel, text, facts[rel], resolver)
     for rel in facts:
         # A header is described by its source file, unless that file only includes it.
         if rel.endswith(C_EXT) and (source := resolver.c_source(rel)) and facts[source].has_logic:
@@ -369,6 +378,43 @@ def _split_routes(rel: str, text: str, whole: FileFacts, resolver: Resolver) -> 
             cache[home] = FileFacts(routes=whole.routes)
             _read_uses(cache[home], rel, "\n".join(kept), resolver)
         split[f"{rel}#{n}"] = replace(cache[home], routes=[(method, path)])
+    return split
+
+
+def _split_rust_routes(rel: str, text: str, whole: FileFacts, resolver: Resolver) -> dict[str, FileFacts]:
+    """Give each route its own facts, from its handler and the parts of this file the handler uses.
+
+    A route keeps the facts of the file when its handler is not found.
+    """
+    parts: dict[str, list[str]] = defaultdict(list)
+    items = list(_RS_NAMED.finditer(text))
+    for m, after in zip_longest(items, items[1:]):
+        end = text.find("\n}", m.start(), after.start() if after else len(text))
+        parts[m[1] or m[2]].append(text[m.start() : end if end > 0 else after and after.start()])
+    trees = _RS_USE.findall(_no_comments(text))
+    uses = [path for tree in trees for path in _rust_paths(tree)]
+    known = {path[-1]: "::".join(path) for path in uses}
+    known |= {new: known[old] for tree in trees for old, new in _RS_RENAME.findall(tree) if old in known}
+    shared = [f"use {'::'.join(path)};" for path in uses if path[-1] == "*"]
+    split: dict[str, FileFacts] = {}
+    budget = 4 * MAX_BYTES
+    for n, (method, path, _, handler) in enumerate(_rust_routes(rel, text)):
+        split[f"{rel}#{n}"] = replace(whole, routes=[(method, path)])
+        if budget < 0 or not handler or not all(name in parts or name in known for name in _RS_HANDLER.findall(handler)):
+            continue
+        kept, queue, seen = [*shared], [handler], set()
+        while queue:
+            code = queue.pop()
+            kept.append(code)
+            for head, tail in set(_RS_NAME.findall(code)):
+                if head in known:
+                    kept.append(f"use {known[head]}{tail};")
+                elif head in parts and head not in seen:
+                    seen.add(head)
+                    queue += parts[head]
+        budget -= sum(map(len, kept))
+        own = split[f"{rel}#{n}"] = FileFacts(routes=[(method, path)])
+        _read_uses(own, rel, "\n".join(kept), resolver)
     return split
 
 
