@@ -12,6 +12,17 @@ OKAD follows [Semantic Versioning](https://semver.org/).
 - Richer multi-language extractors (Go, Rails, Nest deeper)
 - SVG / GraphML export
 
+## [0.15.0] — 2026-12-23
+
+### Added
+
+- `okad explain` lists every route or screen inside a grouped node, and finds the group from one of them (#12)
+
+### Fixed
+
+- Tables that a later migration drops or renames are no longer counted (#11)
+- Database helpers that only scripts and tools use are no longer drawn as stores of the app (#13)
+
 ## [0.14.0] — 2026-12-23
 
 ### Added
