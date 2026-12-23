@@ -8,7 +8,6 @@ including but not limited to:
 
 - Typer (MIT)
 - Rich (MIT)
-- NetworkX (BSD-3-Clause)
 
 OKAD does not bundle those packages in the source tree; they are declared in
 pyproject.toml and fetched by your installer (pip / uv / pipx).

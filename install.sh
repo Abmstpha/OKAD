@@ -6,7 +6,6 @@
 #   ./install.sh
 set -euo pipefail
 
-REPO_URL="git+https://github.com/Abmstpha/OKAD.git"
 export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
 
 die() {
@@ -18,13 +17,13 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 install_with_uv() {
   echo "→ installing okad with uv tool…"
-  uv tool install --force "${REPO_URL}"
+  uv tool install --force okad
 }
 
 install_with_pipx() {
   echo "→ installing okad with pipx (pip backend)…"
   # --backend pip avoids pipx requiring a brand-new uv (common Homebrew trap)
-  pipx install --force --backend pip "${REPO_URL}"
+  pipx install --force --backend pip okad
 }
 
 ensure_pipx() {

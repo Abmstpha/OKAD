@@ -18,12 +18,14 @@ from typing import Any
 MAX_BYTES = 600_000
 
 JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte")
+C_SOURCE = (".c", ".cc", ".cpp", ".cxx")
+C_EXT = (*C_SOURCE, ".h", ".hh", ".hpp", ".hxx", ".inl")
 VERBS = "get|post|put|patch|delete"
 
 _NOISE = re.compile(
     r"(^|/)(tests?|__tests__|__mocks__|spec|e2e|fixtures|stories|cypress)/"
     r"|(^|/)(test_[^/]*|conftest)\.py$"
-    r"|[._-](test|spec|stories|min|d)\.\w+$|_test\.(go|py|rb)$",
+    r"|[._-](test|spec|stories|min|d)\.\w+$|_test\.(go|py|rb)$|(^|/)test\.(c|cc|cpp|cxx)$",
     re.IGNORECASE,
 )
 
@@ -34,15 +36,28 @@ _GO_BLOCK = re.compile(r"^import\s*(?:\(([^)]*)\)|[\w.]*\s*(\"[^\"\n]+\"))", re.
 _JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+)", re.MULTILINE)
 _PHP_USE = re.compile(r"^\s*use\s+([\w\\]+)", re.MULTILINE)
 _RB_REQUIRE = re.compile(r"""^\s*require(?:_relative)?\s*\(?['"]([^'"\n]+)['"]""", re.MULTILINE)
-_RS_USE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:use\s+crate::([\w:]+)|mod\s+(\w+)\s*;)", re.MULTILINE)
-_RS_EXTERN = re.compile(r"^\s*use\s+(\w+)", re.MULTILINE)
+_RS_USE = re.compile(r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);", re.MULTILINE)
+_RS_MOD = re.compile(r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", re.MULTILINE)
+_RS_PATH = re.compile(r"\b\w+(?:::\w+)+")
+_RS_EXPORT = re.compile(r"^pub(?:\([^)]*\))?\s+(?:(?:async|const|unsafe)\s+)*(?:struct|enum|trait|fn|type|const|static|union)\s+(\w+)", re.MULTILINE)
+_RS_ROUTE = re.compile(r"""\.route\(\s*"([^"\n]+)"\s*,|#\[(?:\w+::)*(get|post|put|patch|delete)\(\s*"([^"\n]*)\"""")
+_C_INCLUDE = re.compile(r"""^[ \t]*#[ \t]*include[ \t]*([<"])([^>"\n]+)[>"]""", re.MULTILINE)
+_C_LOGIC = re.compile(r"\)[\s\w]*\{|^\s*class\s", re.MULTILINE)
+_C_MAIN = re.compile(r"^(?:int|void|auto)\s+main\s*\(", re.MULTILINE)
+_C_SYSTEM = {
+    "assert", "complex", "ctype", "dirent", "dlfcn", "errno", "fcntl", "fenv", "float", "inttypes", "limits",
+    "locale", "math", "netdb", "poll", "pthread", "regex", "sched", "semaphore", "setjmp", "signal", "stdalign",
+    "stdarg", "stdatomic", "stdbool", "stddef", "stdint", "stdio", "stdlib", "string", "strings", "syslog", "termios",
+    "tgmath", "threads", "time", "uchar", "unistd", "wchar", "wctype", "windows",
+}  # fmt: skip
+_CROW_ROUTE = re.compile(r"""\bCROW_(?:BP_)?ROUTE\(\s*\w+\s*,\s*"([^"\n]*)"\s*\)(?:\s*\.methods\(([^)]*)\))?""")
 
 # `x.get("/path"` is a route when x is a router and an outgoing call when x is an HTTP client.
 _VERB_CALL = re.compile(
     rf"""\.\s*({VERBS}|all|route|handle|handlefunc)\s*(?:<[^>()\n]*>)?\(\s*f?['"`]([^'"`\n]*)['"`]""", re.IGNORECASE
 )
 _RECEIVER = re.compile(r"(@?)([\w$]+)\s*$")
-_ROUTER = re.compile(r"(?:app|router|server|fastify|mux|bp|blueprint|group|hono|routes?)$|^[reg]$", re.IGNORECASE)
+_ROUTER = re.compile(r"(?:app|router|server|svr|fastify|mux|bp|blueprint|group|hono|routes?)$|^[reg]$", re.IGNORECASE)
 _CLIENT = re.compile(r"(?:axios|api|client|http|ky|requests)$", re.IGNORECASE)
 _GO_PATTERN = re.compile(r"^(GET|POST|PUT|PATCH|DELETE)\s+(/.*)$")
 _ROUTE_METHODS = re.compile(r"methods\s*=\s*[\[(]([^\])]*)")
@@ -106,6 +121,19 @@ SERVICES = {
     "PostHog": "posthog posthog-js posthog-node", "Pinecone": "pinecone @pinecone-database/",
     "Qdrant": "qdrant_client @qdrant/", "Elasticsearch": "elasticsearch @elastic/", "Algolia": "algoliasearch",
 }  # fmt: skip
+# C and C++ include file paths, where a name like "motor.h" says nothing about a package.
+_C_SERVICES = {
+    "sqlite3.h": "SQLite", "libpq-fe.h": "PostgreSQL", "pqxx/": "PostgreSQL", "mysql.h": "MySQL", "mysql/": "MySQL",
+    "mongoc/": "MongoDB", "mongocxx/": "MongoDB", "hiredis/": "Redis", "hiredis.h": "Redis", "sw/redis++/": "Redis",
+    "librdkafka/": "Kafka", "amqp.h": "RabbitMQ", "aws/": "AWS", "google/cloud/": "Google Cloud",
+    "curl/": "HTTP (libcurl)", "mosquitto.h": "MQTT", "sentry.h": "Sentry",
+}  # fmt: skip
+_RS_SERVICES = {
+    "sqlx": "SQL database", "diesel": "SQL database", "sea_orm": "SQL database", "rusqlite": "SQLite",
+    "tokio_postgres": "PostgreSQL", "deadpool_postgres": "PostgreSQL", "mongodb": "MongoDB", "redis": "Redis",
+    "rdkafka": "Kafka", "lapin": "RabbitMQ", "stripe": "Stripe", "async_openai": "OpenAI", "lettre": "Email (SMTP)",
+    "sentry": "Sentry", "qdrant_client": "Qdrant", "elasticsearch": "Elasticsearch", "rumqttc": "MQTT",
+}  # fmt: skip
 _SERVICE_OF = {pkg: name for name, pkgs in SERVICES.items() for pkg in pkgs.split()}
 
 
@@ -138,8 +166,13 @@ def scan(root: Path, detect: dict[str, Any]) -> tuple[dict[str, FileFacts], dict
     for rel in code:
         if (text := _read(root / rel)) is not None:
             facts[rel] = _read_facts(rel, text, resolver, tables)
-            if len(facts[rel].routes) > 1:
+            # C++ and Rust handlers cannot be split this way, so their routes keep the facts of the file.
+            if len(facts[rel].routes) > 1 and not rel.endswith((*C_EXT, ".rs")):
                 facts |= _split_routes(rel, text, facts[rel], resolver)
+    for rel in facts:
+        # A header is described by its source file, unless that file only includes it.
+        if rel.endswith(C_EXT) and (source := resolver.c_source(rel)) and facts[source].has_logic:
+            facts[rel].has_logic = False
     _see_through_barrels(facts)
     for rel in groups.get("schema", []):
         text = _read(root / rel) or ""
@@ -162,12 +195,16 @@ def _read_facts(rel: str, text: str, resolver: Resolver, tables: dict[str, str])
     f.routes = list(dict.fromkeys((m, p) for m, p, _ in _routes(rel, text)))
     f.methods = list(dict.fromkeys(_NEXT_METHOD.findall(text)))
     f.has_logic = any(k in text for k in ("def ", "function", "class ", "=>", "func ", "fn "))
+    if rel.endswith(C_EXT):
+        f.has_logic = bool(_C_LOGIC.search(text)) and not re.search(r"[-_]inl\.h\w*$|\.inl$", rel)
     f.defines = {m for p in _TABLE_DEFS for m in p.findall(text)} | set(_DJANGO_MODEL.findall(text))
     tables.update({n.lower(): n for n in f.defines})
     for pattern in _TABLE_ALIASES:
         tables.update({alias: table for alias, table in pattern.findall(text)})
     if rel.endswith(".py"):
         f.exports = {a or b for a, b in _PY_EXPORT.findall(text)}
+    elif rel.endswith(".rs"):
+        f.exports = set(_RS_EXPORT.findall(text))
     else:
         f.exports = set(_JS_EXPORT.findall(text)) | {n for m in _JS_EXPORT_LIST.findall(text) for n in _names(m, last=True)}
     _read_uses(f, rel, text, resolver)
@@ -177,7 +214,7 @@ def _read_facts(rel: str, text: str, resolver: Resolver, tables: dict[str, str])
 def _read_uses(f: FileFacts, rel: str, text: str, resolver: Resolver) -> None:
     """Record everything `text` reaches: files, services, URLs and tables."""
     for spec, targets in resolver.imports(rel, text):
-        if name := None if targets else service_of(spec):
+        if name := None if targets else service_of(spec, posixpath.splitext(rel)[1]):
             f.services.add(name)
         f.imports.update(t for t in targets if t != rel)
     _read_names(f, rel, text, resolver)
@@ -217,6 +254,15 @@ def _read_names(f: FileFacts, rel: str, text: str, resolver: Resolver) -> None:
                 for module, names in _PY_FROM.findall(text)
                 for t in resolver.python_from(rel, module, names)
             ]
+    elif rel.endswith(".rs"):
+        for tree in _RS_USE.findall(_no_comments(text)):
+            for parts in _rust_paths(tree):
+                if (hit := resolver.rust(rel, parts)) and hit[1]:
+                    names = None if hit[1][0] == "*" else {hit[1][0]}
+                    want(hit[0], names)
+                    # A child module can reach private imports of its parent, so every `use` counts.
+                    if hit[0] != rel:
+                        f.reexports.append((hit[0], names))
     elif rel.endswith(JS_EXT):
         for keyword, clause, spec in _JS_NAMES.findall(text):
             target = resolver.js(rel, spec)
@@ -235,6 +281,28 @@ def _names(clause: str, *, last: bool) -> set[str]:
         if words := [w for w in item.split() if w not in ("type", "as")]:
             found.add(words[-1 if last else 0])
     return found
+
+
+def _no_comments(text: str) -> str:
+    return re.sub(r"//[^\n]*|/\*.*?\*/", "", text, flags=re.DOTALL)
+
+
+def _rust_paths(tree: str) -> Iterator[list[str]]:
+    """Expand `a::{b, c::D as E}` into `a::b` and `a::c::D`."""
+    head, brace, rest = tree.partition("{")
+    prefix = [p for p in head.split("::") if p.strip()]
+    if not brace:
+        words = [p.split()[0] for p in prefix]
+        yield words[:-1] if len(words) > 1 and words[-1] == "self" else words
+        return
+    depth, start = 0, 0
+    body = rest[: rest.rfind("}")] + ","
+    for i, char in enumerate(body):
+        depth += (char == "{") - (char == "}")
+        if char == "," and depth == 0:
+            if item := body[start:i].strip():
+                yield from _rust_paths("::".join([*(p.strip() for p in prefix), item]))
+            start = i + 1
 
 
 def _see_through_barrels(facts: dict[str, FileFacts]) -> None:
@@ -332,8 +400,12 @@ def _blocks(text: str, level: int) -> list[tuple[int, str, str]]:
     return blocks
 
 
-def service_of(spec: str) -> str | None:
+def service_of(spec: str, ext: str = "") -> str | None:
     """Map a package specifier to the outside system it talks to."""
+    if ext in C_EXT:
+        return next((name for start, name in _C_SERVICES.items() if spec.startswith(start)), None)
+    if ext == ".rs":
+        return "AWS" if spec.startswith("aws_sdk_") else _RS_SERVICES.get(spec)
     if spec in _SERVICE_OF:
         return _SERVICE_OF[spec]
     parts = re.split(r"([/.])", spec)
@@ -346,6 +418,16 @@ def service_of(spec: str) -> str | None:
 
 def _routes(rel: str, text: str) -> Iterator[tuple[str, str, int]]:
     """Yield (method, path, offset) for every route or command registered in the file."""
+    if rel.endswith(".rs"):
+        for m in _RS_ROUTE.finditer(text):
+            after = re.split(r"\.route\(|;|\n\}", text[m.end() : m.end() + 300], maxsplit=1)[0]
+            verbs = [m[2]] if m[2] else re.findall(rf"\b({VERBS})\(", after)
+            if not _commented(text, m.start()):
+                yield ",".join(dict.fromkeys(v.upper() for v in verbs)) or "ANY", _join("", m[1] or m[3]), m.start()
+        is_program = re.search(r"(^|/)(main|(bin|examples)/[^/]+)\.rs$", rel)
+        if is_program and (m := re.search(r"^(?:pub\s+)?(?:async\s+)?fn\s+main\s*\(", text, re.MULTILINE)):
+            yield "CLI", _program(rel), m.start()
+        return
     prefix = m[1] if (m := _ROUTER_PREFIX.search(text)) else ""
     for m in _VERB_CALL.finditer(text):
         who = _RECEIVER.search(text, max(0, m.start() - 40), m.start())
@@ -372,9 +454,21 @@ def _routes(rel: str, text: str) -> Iterator[tuple[str, str, int]]:
     if rel.endswith("urls.py"):
         for m in _DJANGO_ROUTE.finditer(text):
             yield "ANY", _join("", m[1].strip("^$")), m.start()
+    if rel.endswith(C_SOURCE):
+        for m in _CROW_ROUTE.finditer(text):
+            yield ",".join(re.findall(r"\w+", m[2] or "GET")), _join("", m[1]), m.start()
+        if m := _C_MAIN.search(text):
+            yield "CLI", _program(rel), m.start()
     if ".command(" in text or ".add_parser(" in text:
         for m in _CLI_COMMAND.finditer(text):
             yield "CLI", "/" + (m[1] or m[2]), m.start()
+
+
+def _program(rel: str) -> str:
+    """Name a program after its file, or after its folder when the file is called main."""
+    *dirs, stem = posixpath.splitext(rel)[0].split("/")
+    named = [d for d in dirs if d not in ("src", "source", "app")]
+    return "/" + (named[-1] if stem == "main" and named else stem)
 
 
 def _commented(text: str, at: int) -> bool:
@@ -402,17 +496,24 @@ class Resolver:
         self.files = set(files)
         self.by_stem: dict[str, list[str]] = defaultdict(list)
         self.by_dir: dict[str, list[str]] = defaultdict(list)
+        self.by_name: dict[str, list[str]] = defaultdict(list)
         for f in sorted(self.files):
             self.by_stem[posixpath.splitext(posixpath.basename(f))[0]].append(f)
             self.by_dir[posixpath.dirname(f)].append(f)
+            self.by_name[posixpath.basename(f)].append(f)
         self.packages: dict[str, str] = {}
         self.aliases: list[tuple[str, str, str]] = []  # (config dir, alias prefix, target dir)
         self.go_modules: list[tuple[str, str]] = []
+        self.crates: dict[str, str] = {}
         for rel, text in configs.items():
             folder, name = posixpath.split(rel)
             if name == "package.json":
                 if m := re.search(r'"name"\s*:\s*"([^"]+)"', text):
                     self.packages[m[1]] = folder
+            elif name == "Cargo.toml":
+                package = re.search(r"^\[package\](.*?)(?=^\[|\Z)", text, re.MULTILINE | re.DOTALL)
+                if package and (m := re.search(r'^name\s*=\s*"([^"]+)"', package[1], re.MULTILINE)):
+                    self.crates[m[1].replace("-", "_")] = folder
             elif name == "go.mod":
                 if m := re.search(r"^module\s+(\S+)", text, re.MULTILINE):
                     self.go_modules.append((m[1], folder))
@@ -443,12 +544,18 @@ class Resolver:
             for spec in _RB_REQUIRE.findall(text):
                 here = posixpath.normpath(posixpath.join(posixpath.dirname(rel), spec))
                 yield spec, [f"{here}.rb"] if f"{here}.rb" in self.files else []
+        elif ext in C_EXT:
+            for bracket, spec in set(_C_INCLUDE.findall(text)):
+                header = self._c_header(rel, spec, system=bracket == "<")
+                yield spec, [f for f in (header, header and self.c_source(header)) if f]
         elif ext == ".rs":
-            for used, mod in _RS_USE.findall(text):
-                hit = self._rust(rel, used.split("::") if used else [mod])
-                yield used or mod, [hit] if hit else []
-            for spec in _RS_EXTERN.findall(text):
-                yield spec, []
+            code = _no_comments(text)
+            paths = [p for tree in _RS_USE.findall(code) for p in _rust_paths(tree)]
+            paths += [[mod] for mod in _RS_MOD.findall(code)]
+            paths += [p.split("::") for p in set(_RS_PATH.findall(_RS_USE.sub("", code)))]
+            for parts in paths:
+                hit = self.rust(rel, parts)
+                yield parts[0], [hit[0]] if hit else []
 
     def _js_file(self, base: str) -> str | None:
         base = posixpath.normpath(base)
@@ -527,14 +634,64 @@ class Resolver:
                 return [hit]
         return []
 
-    def _rust(self, rel: str, parts: list[str]) -> str | None:
+    def _c_header(self, rel: str, spec: str, *, system: bool) -> str | None:
+        """Find an include next to the file, in a parent's include folder, or by the end of its path."""
+        # <string.h> is the system header even when the project has a file with that name.
+        if system and spec.removesuffix(".h") in _C_SYSTEM:
+            return None
         folder = posixpath.dirname(rel)
-        source = rel[: rel.rfind("src/") + 4] if "src/" in rel else folder
-        for base in (posixpath.join(source, *parts[:n]) for n in range(len(parts), 0, -1)):
-            for candidate in (f"{base}.rs", f"{base}/mod.rs"):
-                if candidate in self.files:
-                    return candidate
-        return None
+        if not system and (near := posixpath.normpath(posixpath.join(folder, spec))) in self.files:
+            return near
+        for up in _ancestors(folder):
+            for base in ("include", ""):
+                if (path := posixpath.normpath(posixpath.join(up, base, spec))) in self.files:
+                    return path
+        tail = "/" + re.sub(r"^(?:\.\.?/)+", "", spec)
+        return self._closest(rel, [f for f in self.by_name[posixpath.basename(spec)] if ("/" + f).endswith(tail)])
+
+    def c_source(self, header: str) -> str | None:
+        """The source file that implements a header."""
+        stem, ext = posixpath.splitext(header)
+        if ext in C_SOURCE:
+            return None
+        return self._closest(header, [f for f in self.by_stem[posixpath.basename(stem)] if f.endswith(C_SOURCE)])
+
+    @staticmethod
+    def _closest(rel: str, found: list[str]) -> str | None:
+        """The candidate sharing the most folders with `rel`, or None when two are equally close."""
+        ranked = sorted(((len(posixpath.commonpath(["/" + rel, "/" + f])), f) for f in found), reverse=True)
+        tied = len(ranked) > 1 and ranked[0][0] == ranked[1][0]
+        return ranked[0][1] if ranked and not tied else None
+
+    def rust(self, rel: str, parts: list[str]) -> tuple[str, list[str]] | None:
+        """Find the file a Rust path points into, and the rest of the path inside that file."""
+        *dirs, stem = posixpath.splitext(rel)[0].split("/")
+        root = next((up for up in _ancestors(posixpath.dirname(rel)) if self._rust_module(up, crate=True)), "/".join(dirs))
+        here = "/".join(dirs if stem in ("mod", "lib", "main") else [*dirs, stem])
+        first = parts[0]
+        if first in self.crates:
+            root = posixpath.normpath(posixpath.join(self.crates[first], "src"))
+        if first in self.crates or first == "crate":
+            base, parts = root, parts[1:]
+        elif first in ("self", "super"):
+            base = here
+            while parts and parts[0] in ("self", "super"):
+                base = posixpath.dirname(base) if parts[0] == "super" else base
+                parts = parts[1:]
+        else:
+            base = here
+        for n in range(len(parts), 0, -1):
+            if hit := self._rust_module(posixpath.join(base, *parts[:n]), crate=False):
+                return hit, parts[n:]
+        if base == here and first not in ("self", "super"):
+            return None
+        hit = self._rust_module(base, crate=base == root)
+        return (hit, parts) if hit else None
+
+    def _rust_module(self, base: str, *, crate: bool) -> str | None:
+        names = ("lib.rs", "main.rs") if crate else ("mod.rs",)
+        found = [posixpath.join(base, n) for n in names] + ([] if crate else [f"{base}.rs"])
+        return next((f for f in found if f in self.files), None)
 
 
 def _ancestors(folder: str) -> Iterator[str]:

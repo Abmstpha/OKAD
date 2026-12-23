@@ -5,7 +5,7 @@ follow the OKAD skill (`okad` skill / `skill/SKILL.md`). Prefer `okad query`, `o
 and `okad explain` over grepping the whole repo once `okad-out/story.json` exists.
 
 Install: `curl -fsSL https://raw.githubusercontent.com/Abmstpha/OKAD/main/install.sh | bash`  
-(or `pipx install --backend pip "git+https://github.com/Abmstpha/OKAD.git" && okad install`)
+(or `uv tool install okad && okad install`)
 
 ## Local agent memory
 
@@ -16,10 +16,6 @@ Update `SESSION.md` when you finish meaningful work.
 Do not narrate work as checklist theater (`Scaffold…`, `✔ Build…`). Prefer normal
 engineering updates and conventional commit messages (see CONTRIBUTING.md).
 
-## Git authorship
+## Commits
 
-Commits must be **Abmstpha only** (`Abmstpha <21007@esp.mr>`).
-Never add `Co-authored-by: Cursor` or any Cursor contributor trailer.
-Use `commit-tree` with explicit `GIT_AUTHOR_*` / `GIT_COMMITTER_*` if the host would inject Cursor.
-Hooks live in `.githooks/` (`prepare-commit-msg` strips Cursor trailers; `commit-msg` rejects them).
-
+Commit with the name and email of the person whose work it is. Never rewrite someone else's authorship.

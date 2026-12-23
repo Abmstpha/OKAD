@@ -12,6 +12,23 @@ OKAD follows [Semantic Versioning](https://semver.org/).
 - Richer multi-language extractors (Go, Rails, Nest deeper)
 - SVG / GraphML export
 
+## [0.13.0] — 2026-12-23
+
+### Added
+
+- C and C++: `#include` links, a header and its source file as one part, programs, Crow and cpp-httplib routes
+- Rust: Axum, Actix and Rocket routes, programs, and common database and service crates
+
+### Fixed
+
+- Rust links were mostly missing: `use` trees, `super`, `self`, nested modules, re-exports and Cargo workspaces now resolve
+- `okad update` and `install.sh` install the latest release instead of unreleased code from GitHub
+
+### Changed
+
+- Contributors commit under their own name; the rule and the hooks that said otherwise are gone
+- The README is shorter, with examples that work on the sample shop
+
 ## [0.12.2] — 2026-12-23
 
 ### Fixed

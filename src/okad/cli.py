@@ -210,9 +210,6 @@ def install_cmd(
         console.print(f"[green]Installed[/green] → {t}")
 
 
-REPO_URL = "https://github.com/Abmstpha/OKAD"
-
-
 def _dev_checkout() -> Path | None:
     """Return the repo root when okad runs from an editable/source checkout."""
     import okad as _pkg
@@ -225,18 +222,18 @@ def _dev_checkout() -> Path | None:
 
 
 def _self_upgrade() -> bool:
-    """Upgrade the okad package itself to the latest published version."""
+    """Upgrade the okad package itself to the latest release on PyPI."""
     import shutil
     import subprocess
     import sys
 
     if sys.prefix and "pipx" in sys.prefix:
         pipx = shutil.which("pipx") or "pipx"
-        cmd = [pipx, "install", "--force", f"git+{REPO_URL}"]
+        cmd = [pipx, "install", "--force", "okad"]
     elif shutil.which("uv"):
-        cmd = ["uv", "pip", "install", "-p", sys.executable, "-U", f"git+{REPO_URL}"]
+        cmd = ["uv", "pip", "install", "-p", sys.executable, "-U", "okad"]
     else:
-        cmd = [sys.executable, "-m", "pip", "install", "-U", f"git+{REPO_URL}"]
+        cmd = [sys.executable, "-m", "pip", "install", "-U", "okad"]
     console.print(f"[dim]$ {' '.join(cmd)}[/dim]")
     return subprocess.run(cmd, check=False).returncode == 0
 
@@ -246,7 +243,7 @@ def update_cmd(
     platform: Platform = "auto",
     skill_only: Annotated[bool, typer.Option("--skill-only", help="Refresh skill copies, skip the upgrade")] = False,
 ) -> None:
-    """Update OKAD to the latest published version and refresh /okad skill copies."""
+    """Update OKAD to the latest release and refresh /okad skill copies."""
     from okad.install import install
 
     dev = _dev_checkout()
@@ -256,7 +253,7 @@ def update_cmd(
     elif skill_only:
         console.print("[dim]Skipping package upgrade (--skill-only).[/dim]")
     elif not _self_upgrade():
-        console.print(f"[red]Package upgrade failed.[/red] Try manually: pip install -U git+{REPO_URL}")
+        console.print("[red]Package upgrade failed.[/red] Try manually: pip install -U okad")
         raise typer.Exit(1)
     else:
         upgraded = True

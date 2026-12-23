@@ -19,7 +19,7 @@ ruff check src tests
 | Kind | Examples |
 |------|----------|
 | **Bugs** | Broken route detection, bad HTML, install path issues |
-| **Extractors** | Better FastAPI / Next.js / Go / Rails signals (still capped!) |
+| **Extractors** | A new language, or better FastAPI / Next.js / Go / Rust / C++ signals (still capped!) |
 | **Viz** | Clearer layouts, accessibility, export SVG |
 | **Skills** | Better `/okad` prompts for Claude / Codex / Cursor |
 | **Docs** | Tutorials, language guides, screenshots |
@@ -42,17 +42,11 @@ More in [docs/DESIGN.md](docs/DESIGN.md) and [docs/PHILOSOPHY.md](docs/PHILOSOPH
 - [ ] Keep diffs focused — one idea per PR
 - [ ] No secrets, no huge generated `okad-out/` dumps unless under `examples/`
 
-## Commit style
+## Commits and credit
 
-Imperative subject, optional body for why. Write like a normal open-source project — not agent checklists or vibe-coding status lines.
+You are the author of your work. Commit with your own name and email, and add `Co-authored-by` lines for people who helped. Your commits keep your name when they are merged.
 
-**Author is always Abmstpha only.** Never add `Co-authored-by: Cursor` (or any Cursor bot). Enable the repo hooks:
-
-```bash
-git config core.hooksPath .githooks   # once per clone
-```
-
-Good:
+Write a short subject that says what changes, and a body for why when it is not obvious:
 
 ```
 fix skeleton: detect NestJS @Get routes
@@ -61,13 +55,9 @@ Nest handlers were missed because the decorator regex
 required a quoted path; optional path is now accepted.
 ```
 
-Bad (never):
+## How a pull request gets merged
 
-```
-Scaffold Python package: CLI, extractors, viz, skill
-✔ Build flow extraction + elegant HTML viz
-✔ Add /okad skill for Claude Code & Codex
-```
+Anyone can open an issue or a pull request; you do not need to ask first. For a big change, open an issue so nobody does the same work twice. CI runs the tests, the maintainer reviews, and the change ships in the next release.
 
 ## Code of conduct
 

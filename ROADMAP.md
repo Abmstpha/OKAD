@@ -7,7 +7,8 @@ OKAD is young on purpose. The north star stays fixed: **a stranger can understan
 - [x] Skeleton + story finalize pipeline
 - [x] Layered HTML viz + CLI query/path/explain
 - [x] Agent skill `/okad` for Claude / Codex / Cursor
-- [ ] CI green on every PR
+- [x] CI runs on every PR
+- [x] C, C++ and full Rust module support
 - [ ] First language cookbooks (Next.js, FastAPI, Express)
 
 ## Next

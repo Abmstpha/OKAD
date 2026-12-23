@@ -168,3 +168,89 @@ def test_answers_are_short_plain_text(tmp_path: Path) -> None:
     answer = query("what does the checkout screen call?", graph)
     assert answer.startswith("Checkout (screen) @src/app/checkout/page.tsx")
     assert len(query("orders checkout api", graph, budget=40)) < 400
+
+
+CPP_APP = {
+    "src/main.cpp": '#include "shop/order_service.h"\n#include <vector>\nint main(int argc, char** argv) { return run(); }\n',
+    "include/shop/order_service.h": "#pragma once\nint run();\n",
+    "src/order_service.cpp": (
+        '#include "shop/order_service.h"\n#include <shop/order_repository.hpp>\n#include <curl/curl.h>\n#include "motor.h"\n'
+        "int run() {\n  return save();\n}\n"
+    ),
+    "include/shop/order_repository.hpp": "#pragma once\nint save();\n",
+    "src/order_repository.cpp": (
+        '#include "shop/order_repository.hpp"\n#include <sqlite3.h>\n#include <string.h>\n'
+        'const char* DDL = "create table orders (id int)";\nint save() { return exec("insert into orders values (1)"); }\n'
+    ),
+    "src/string.h": "int not_the_system_header();\n",
+    "src/api.cpp": (
+        '#include "shop/order_service.h"\n'
+        'void routes() {\n  CROW_ROUTE(app, "/orders/<int>")([](int id) { return run(); });\n  svr.Get("/health", ok);\n}\n'
+    ),
+    "include/shop/money.h": "#pragma once\ninline int cents(int x) { return x * 100; }\n",
+    "src/money.cpp": '#include "shop/money.h"\n',
+    "src/tax.cpp": '#include <money.h>\nint tax(int x) { return cents(x); }\n',
+    "tests/order_test.cpp": '#include "shop/order_service.h"\nint main() { return 0; }\n',
+}
+
+
+def test_cpp_includes_reach_the_code_behind_the_header(tmp_path: Path) -> None:
+    graph = _project(tmp_path, CPP_APP)
+    links = _links(graph)
+    orders, store = "service:src/order_service.cpp", "store:src/order_repository.cpp"
+    assert ("route:CLI:/main", "depends_on", orders) in links
+    assert ("route:GET:/orders/<int>", "depends_on", orders) in links
+    assert ("route:GET:/health", "depends_on", orders) in links
+    assert (orders, "depends_on", store) in links
+    assert (store, "writes", "table:orders") in links
+    assert (store, "calls", "external:SQLite") in links
+    assert (orders, "calls", "external:HTTP (libcurl)") in links
+    # A header and its source are one part, and "motor.h" is not the Python MongoDB driver.
+    ids = {n.id for n in graph.nodes}
+    assert not any(i.endswith(".hpp") or "MongoDB" in i for i in ids)
+    # Here the header holds the code and its source file only includes it.
+    assert "service:include/shop/money.h" in ids
+    files = graph.meta["files"]
+    assert files["src/order_repository.cpp"] == ["include/shop/order_repository.hpp"]  # <string.h> is the system one
+    assert "include/shop/money.h" in files["src/tax.cpp"]
+    assert "tests/order_test.cpp" not in files
+
+
+RUST_APP = {
+    "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n',
+    "crates/api/Cargo.toml": '[package]\nauthors = ["a"]\nname = "shop-api"\n',
+    "crates/core/Cargo.toml": '[package]\nname = "shop-core"\n',
+    "crates/api/src/main.rs": "mod http;\nmod db;\nuse db::Pool;\npub async fn main() { crate::http::serve(); }\n",
+    "crates/api/src/http/mod.rs": (
+        "mod orders;\npub fn serve() -> Router {\n    Router::new()\n"
+        '        .route("/orders", get(orders::list).post(orders::create))\n'
+        '        .route(\n            "/health",\n            get(health),\n        )\n}\n'
+    ),
+    "crates/api/src/http/orders.rs": (
+        "use crate::{db::{self, Pool}, http::serve};\nuse shop_core::{\n    pricing::Price as P,\n    Order,\n};\n"
+        "// use crate::unused;\npub fn list(p: Pool) {}\n"
+    ),
+    "crates/api/src/unused.rs": "pub fn nothing() {}\n",
+    "crates/api/src/db/mod.rs": "mod migrate;\npub struct Pool;\nconst HELP: &str = \"\nfn main() {}\";\npub fn pool() { tokio_postgres::connect(\"x\"); }\n",
+    "crates/api/src/db/migrate.rs": "use super::pool;\nuse crate::Pool;\npub fn run() { pool(); }\n",
+    "crates/core/src/lib.rs": "pub mod order;\npub mod pricing;\npub use order::Order;\n",
+    "crates/core/src/order.rs": "pub struct Order;\nimpl Order { pub fn total(&self) { super::pricing::sum() } }\n",
+    "crates/core/src/pricing.rs": "pub struct Price;\npub fn sum() {}\n",
+    "crates/api/src/bin/actix.rs": '#[get("/ping")]\nasync fn ping() {}\n',
+}
+
+
+def test_rust_modules_crates_and_routes(tmp_path: Path) -> None:
+    graph = _project(tmp_path, RUST_APP)
+    files, api, core = graph.meta["files"], "crates/api/src", "crates/core/src"
+    assert files[f"{api}/main.rs"] == [f"{api}/db/mod.rs", f"{api}/http/mod.rs"]
+    assert files[f"{api}/http/mod.rs"] == [f"{api}/http/orders.rs"]
+    # `Order` is found in the file that defines it, not in the lib.rs that re-exports it.
+    assert files[f"{api}/http/orders.rs"] == [
+        f"{api}/db/mod.rs", f"{api}/http/mod.rs", f"{core}/order.rs", f"{core}/pricing.rs",
+    ]  # fmt: skip
+    assert files[f"{api}/db/migrate.rs"] == [f"{api}/db/mod.rs"]
+    assert files[f"{core}/order.rs"] == [f"{core}/pricing.rs"]
+    ids = {n.id for n in graph.nodes}
+    assert {"route:GET,POST:/orders", "route:GET:/health", "route:GET:/ping", "route:CLI:/api", "external:PostgreSQL"} <= ids
+    assert not any("CLI" in i and "db" in i for i in ids)

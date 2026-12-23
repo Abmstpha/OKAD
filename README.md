@@ -14,6 +14,7 @@
 OKAD turns a repo into one page that shows its user journeys, request paths, data flows and dependencies. It runs inside Claude Code, OpenAI Codex or Cursor: the CLI finds the structure without a model, and the agent you already use writes the story. No extra API key.
 
 - **Real links.** Screens to the API routes they call, routes to modules, modules to the tables and outside services they use.
+- **Many languages.** JavaScript, TypeScript, Python, Go, Rust, C, C++, Java, Kotlin, PHP and Ruby.
 - **Few tokens.** In our test, an app of about 1,000 files became a brief of about 1,100 tokens. Answers to questions stop at 600 by default.
 - **Safe on code you do not trust.** Scanned code is only read, never run. The map page cannot load or send anything.
 
@@ -85,7 +86,7 @@ cd examples/mini-shop                # then open okad-out/story.html
 ## Other commands
 
 ```text
-okad update            get the latest version from GitHub and refresh the skill
+okad update            get the latest release and refresh the skill
 okad render [path]     rebuild story.html from story.json
 okad open [path]       print where story.html is
 okad install --project also add the skill and an AGENTS.md note to this folder
@@ -99,7 +100,7 @@ okad install --project also add the skill and an AGENTS.md note to this folder
 
 ## Contributing
 
-Pull requests are welcome: start with [CONTRIBUTING.md](https://github.com/Abmstpha/OKAD/blob/main/CONTRIBUTING.md). Please report security problems privately, as described in [SECURITY.md](https://github.com/Abmstpha/OKAD/blob/main/SECURITY.md).
+OKAD is open source and open to everyone. [Open an issue](https://github.com/Abmstpha/OKAD/issues) for a bug or an idea, or send a pull request: your commits keep your name. Start with [CONTRIBUTING.md](https://github.com/Abmstpha/OKAD/blob/main/CONTRIBUTING.md). Please report security problems privately, as described in [SECURITY.md](https://github.com/Abmstpha/OKAD/blob/main/SECURITY.md).
 
 ## License
 

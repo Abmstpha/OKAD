@@ -51,7 +51,7 @@ okad query "How does X work?"
 ## Staying current
 
 `okad update` self-updates the installed package to the latest published
-version (pipx / uv / pip aware; source of truth is the GitHub repo), then
+release on PyPI (pipx / uv / pip aware), then
 refreshes every installed skill copy via the freshly installed binary.
 Editable dev checkouts skip the package step. Use `--skill-only` to only
 re-sync skill files.  

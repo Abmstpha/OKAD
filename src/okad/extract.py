@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from okad.deps import FileFacts, reverse, scan
+from okad.deps import C_EXT, FileFacts, reverse, scan
 from okad.model import LAYERS, Edge, EdgeKind, Node, StoryGraph
 
 LIMITS = {"screen": 12, "route": 16, "service": 16, "store": 6, "entity": 12, "external": 10}
@@ -195,7 +195,7 @@ def _modules(facts: dict[str, FileFacts], entry: set[str], *, has_tables: bool) 
         base, ext = posixpath.splitext(rel)
         *dirs, stem = base.split("/")
         words = set(_words(stem))
-        if rel.split("#")[0] in entry or not f.has_logic or ext in _COMPONENT_EXT or _UI_DIRS & set(dirs):
+        if rel.split("#")[0] in entry or not f.has_logic or ext in _COMPONENT_EXT or (ext not in C_EXT and _UI_DIRS & set(dirs)):
             continue
         fan_in = len(users.get(rel, ()))
         near = words | set(_words(dirs[-1] if dirs else ""))

@@ -14,7 +14,7 @@ Yes — `okad build .` gives a structural skeleton map. Journeys/requests/data f
 
 ## Which languages are supported?
 
-Links between files work for JS/TS (with path aliases and workspaces), Vue, Svelte, Python, Go, Java, Kotlin, Rust, PHP and Ruby. Routes are found for Next, Nuxt, SvelteKit, Express-style servers, Nest, FastAPI, Flask, Django, Spring, Laravel and Go. More extractors welcome, keep the caps.
+Links between files work for JS/TS (with path aliases and workspaces), Vue, Svelte, Python, Go, Java, Kotlin, Rust (modules, `use` trees and Cargo workspaces), C and C++ (through `#include`), PHP and Ruby. Routes are found for Next, Nuxt, SvelteKit, Express-style servers, Nest, FastAPI, Flask, Django, Spring, Laravel, Go, Axum, Actix, Rocket, Crow and cpp-httplib. More extractors welcome, keep the caps.
 
 ## Is it safe to run on a repo I do not trust?
 

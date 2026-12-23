@@ -1,7 +1,7 @@
 # Support
 
 - **Bugs / features:** [GitHub Issues](https://github.com/Abmstpha/OKAD/issues)
-- **Questions:** [Discussions](https://github.com/Abmstpha/OKAD/discussions) (enable if not yet) or Issues with label `question`
+- **Questions:** [Discussions](https://github.com/Abmstpha/OKAD/discussions)
 - **Security:** [SECURITY.md](SECURITY.md) — private report only
 - **Docs:** start at [docs/README.md](docs/README.md)
 

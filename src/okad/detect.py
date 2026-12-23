@@ -13,13 +13,14 @@ from typing import Any
 CODE_EXT = {
     ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java",
     ".kt", ".rb", ".php", ".cs", ".swift", ".vue", ".svelte",
+    ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inl",
 }  # fmt: skip
 DOC_EXT = {".md", ".mdx", ".txt", ".rst"}
 SCHEMA_EXT = {".sql", ".prisma"}
-CONFIG_NAMES = {"package.json", "tsconfig.json", "tsconfig.base.json", "jsconfig.json", "go.mod"}
+CONFIG_NAMES = {"package.json", "tsconfig.json", "tsconfig.base.json", "jsconfig.json", "go.mod", "Cargo.toml"}
 SKIP_DIRS = {
     ".git", "node_modules", "dist", "build", ".next", ".venv", "venv", "__pycache__",
-    ".tox", "coverage", ".okad", "okad-out", ".turbo", "vendor", "target", ".idea", ".vscode",
+    ".tox", "coverage", ".okad", "okad-out", ".turbo", "vendor", "third_party", "target", ".idea", ".vscode",
 }  # fmt: skip
 SENSITIVE_NAMES = {"credentials.json", "secrets.yaml", "id_rsa"}
 
