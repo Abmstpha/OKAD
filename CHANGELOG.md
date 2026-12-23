@@ -11,7 +11,16 @@ OKAD follows [Semantic Versioning](https://semver.org/).
 
 - Richer multi-language extractors (Go, Rails, Nest deeper)
 - SVG / GraphML export
-- PyPI publish (`okad`)
+
+## [0.12.2] — 2026-12-23
+
+### Fixed
+
+- The logo and links in the README were broken on the PyPI page
+
+### Changed
+
+- OKAD is on PyPI, so the docs install it by name: `uv tool install okad`
 
 ## [0.12.1] — 2026-12-23
 

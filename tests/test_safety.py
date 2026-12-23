@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -80,14 +81,11 @@ def test_install_leaves_the_current_folder_alone(tmp_path: Path, monkeypatch: py
     assert (here / "AGENTS.md").exists()
 
 
-def test_nothing_tells_people_to_install_an_unowned_package() -> None:
-    """The PyPI name `okad` is not ours, so whoever registers it could ship malware."""
-    shipped = [REPO / "README.md", REPO / "AGENTS.md", REPO / "install.sh", *REPO.glob("docs/*.md")]
-    shipped += [REPO / "skill/SKILL.md", *REPO.glob("src/okad/*.py")]
-    for path in shipped:
-        text = path.read_text(encoding="utf-8")
-        for bad in ("pip install okad", "pipx install okad", "tool install okad", "pip install -U okad"):
-            assert bad not in text, f"{path.name}: {bad}"
+def test_readme_works_outside_github() -> None:
+    """PyPI shows the README too, where a relative image or link is broken."""
+    text = (REPO / "README.md").read_text(encoding="utf-8")
+    targets = re.findall(r'(?:src|href)="([^"]+)"|\]\(([^)]+)\)', text)
+    assert [t for pair in targets for t in pair if t and not t.startswith(("https://", "#"))] == []
 
 
 def test_packaged_skill_matches_the_source() -> None:

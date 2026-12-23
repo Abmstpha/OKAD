@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="assets/okad-logo-transparent.png" alt="OKAD — عُقَد" width="280" />
+  <img src="https://raw.githubusercontent.com/Abmstpha/OKAD/main/assets/okad-logo-transparent.png" alt="OKAD — عُقَد" width="280" />
 </p>
 
 # OKAD
 
 [![CI](https://github.com/Abmstpha/OKAD/actions/workflows/ci.yml/badge.svg)](https://github.com/Abmstpha/OKAD/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/Abmstpha/OKAD/blob/main/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![Agent skill](https://img.shields.io/badge/%2Fokad-Claude%20%7C%20Codex%20%7C%20Cursor-111.svg)](docs/agents.md)
+[![Agent skill](https://img.shields.io/badge/%2Fokad-Claude%20%7C%20Codex%20%7C%20Cursor-111.svg)](https://github.com/Abmstpha/OKAD/blob/main/docs/agents.md)
 
 **Story-driven architecture maps for any codebase.**
 
@@ -25,9 +25,9 @@ It works with **Claude Code**, **OpenAI Codex**, **Cursor**, and any agent that 
 |---------|---|
 | [Download & install](#download--install) | Get the CLI |
 | [Run with an LLM app](#run-it-with-an-llm-cli-or-app) | `/okad` in Claude / Codex / Cursor |
-| [Examples](examples/) | Mini shop + sample story |
-| [Docs](docs/) | Philosophy, design, FAQ, schema |
-| [Contributing](CONTRIBUTING.md) | How to help |
+| [Examples](https://github.com/Abmstpha/OKAD/tree/main/examples) | Mini shop + sample story |
+| [Docs](https://github.com/Abmstpha/OKAD/tree/main/docs) | Philosophy, design, FAQ, schema |
+| [Contributing](https://github.com/Abmstpha/OKAD/blob/main/CONTRIBUTING.md) | How to help |
 
 ---
 
@@ -46,14 +46,14 @@ That installs the `okad` CLI onto your PATH and runs `okad install` (wires `/oka
 ```bash
 # Recommended on Homebrew Macs — --backend pip avoids broken uv/pipx version fights
 brew install pipx && pipx ensurepath
-pipx install --backend pip "git+https://github.com/Abmstpha/OKAD.git"
+pipx install --backend pip okad
 export PATH="$HOME/.local/bin:$PATH"
 okad install
 ```
 
 ```bash
 # Or with a recent uv (0.9.17+)
-uv tool install "git+https://github.com/Abmstpha/OKAD.git"
+uv tool install okad
 okad install
 ```
 
@@ -78,7 +78,7 @@ okad install --platform cursor    # or: claude | codex | agents
 okad install --project            # also add the skill and an AGENTS.md note to this folder
 ```
 
-More detail: [docs/getting-started.md](docs/getting-started.md) · [docs/agents.md](docs/agents.md)
+More detail: [docs/getting-started.md](https://github.com/Abmstpha/OKAD/blob/main/docs/getting-started.md) · [docs/agents.md](https://github.com/Abmstpha/OKAD/blob/main/docs/agents.md)
 
 ---
 
@@ -177,7 +177,7 @@ okad finalize examples/mini-shop
 open examples/mini-shop/okad-out/story.html
 ```
 
-See [examples/](examples/) for the mini shop and a standalone [sample-story.json](examples/sample-story.json).
+See [examples/](https://github.com/Abmstpha/OKAD/tree/main/examples) for the mini shop and a standalone [sample-story.json](https://github.com/Abmstpha/OKAD/blob/main/examples/sample-story.json).
 
 ---
 
@@ -211,16 +211,16 @@ For the full story map, use `/okad` inside Claude Code / Codex / Cursor.
 
 | Doc | |
 |-----|---|
-| [Getting started](docs/getting-started.md) | Clone → install → `/okad` |
-| [Philosophy](docs/PHILOSOPHY.md) | Why story maps beat milky-ways |
-| [Design](docs/DESIGN.md) | Pipeline, caps, honesty |
-| [Architecture](docs/architecture.md) | Code tour |
-| [Schema](docs/schema.md) | `story.json` reference |
-| [Agent integration](docs/agents.md) | Claude / Codex / Cursor |
-| [FAQ](docs/FAQ.md) | Common questions |
-| [Vision](docs/VISION.md) | Where this is going |
-| [Roadmap](ROADMAP.md) | Near-term plan |
-| [Changelog](CHANGELOG.md) | What shipped |
+| [Getting started](https://github.com/Abmstpha/OKAD/blob/main/docs/getting-started.md) | Clone → install → `/okad` |
+| [Philosophy](https://github.com/Abmstpha/OKAD/blob/main/docs/PHILOSOPHY.md) | Why story maps beat milky-ways |
+| [Design](https://github.com/Abmstpha/OKAD/blob/main/docs/DESIGN.md) | Pipeline, caps, honesty |
+| [Architecture](https://github.com/Abmstpha/OKAD/blob/main/docs/architecture.md) | Code tour |
+| [Schema](https://github.com/Abmstpha/OKAD/blob/main/docs/schema.md) | `story.json` reference |
+| [Agent integration](https://github.com/Abmstpha/OKAD/blob/main/docs/agents.md) | Claude / Codex / Cursor |
+| [FAQ](https://github.com/Abmstpha/OKAD/blob/main/docs/FAQ.md) | Common questions |
+| [Vision](https://github.com/Abmstpha/OKAD/blob/main/docs/VISION.md) | Where this is going |
+| [Roadmap](https://github.com/Abmstpha/OKAD/blob/main/ROADMAP.md) | Near-term plan |
+| [Changelog](https://github.com/Abmstpha/OKAD/blob/main/CHANGELOG.md) | What shipped |
 
 ---
 
@@ -275,7 +275,7 @@ OKAD/
 ## Contributing
 
 PRs welcome — especially extractors, viz clarity, docs, and examples.
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+Please read [CONTRIBUTING.md](https://github.com/Abmstpha/OKAD/blob/main/CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](https://github.com/Abmstpha/OKAD/blob/main/CODE_OF_CONDUCT.md).
 
 ```bash
 uv pip install -e ".[dev]"
@@ -283,12 +283,12 @@ make test
 make lint
 ```
 
-Security reports: [SECURITY.md](SECURITY.md) (not public issues).
+Security reports: [SECURITY.md](https://github.com/Abmstpha/OKAD/blob/main/SECURITY.md) (not public issues).
 
 ---
 
 ## License
 
-MIT © [Abmstpha](https://github.com/Abmstpha) — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+MIT © [Abmstpha](https://github.com/Abmstpha) — see [LICENSE](https://github.com/Abmstpha/OKAD/blob/main/LICENSE) and [NOTICE](https://github.com/Abmstpha/OKAD/blob/main/NOTICE).
 
 **Repo:** https://github.com/Abmstpha/OKAD

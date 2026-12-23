@@ -12,7 +12,7 @@ OKAD is young on purpose. The north star stays fixed: **a stranger can understan
 
 ## Next
 
-- [ ] Publish to PyPI (reserve the `okad` name first)
+- [x] Publish to PyPI: https://pypi.org/project/okad/
 - [x] Deeper extractors without raising node count (aggregate smarter)
 - [ ] `okad watch` — refresh skeleton on file change
 - [ ] Export: SVG for docs, Mermaid for PRs

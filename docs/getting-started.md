@@ -10,7 +10,7 @@ Manual (Homebrew Mac — this is the reliable form):
 
 ```bash
 brew install pipx && pipx ensurepath
-pipx install --backend pip "git+https://github.com/Abmstpha/OKAD.git"
+pipx install --backend pip okad
 export PATH="$HOME/.local/bin:$PATH"
 okad install
 ```

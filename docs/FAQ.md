@@ -37,7 +37,7 @@ Python 3.10+ works. Activate venv with `.venv\Scripts\activate`. Open HTML with 
 Expected on Homebrew Python (PEP 668). Do **not** use system `pip`. Use the [install script](../install.sh) or:
 
 ```bash
-pipx install --backend pip "git+https://github.com/Abmstpha/OKAD.git"
+pipx install --backend pip okad
 ```
 
 ## `pipx needs uv>=0.9.17`?
@@ -45,7 +45,7 @@ pipx install --backend pip "git+https://github.com/Abmstpha/OKAD.git"
 Your `uv` is old. Bypass it:
 
 ```bash
-pipx install --backend pip "git+https://github.com/Abmstpha/OKAD.git"
+pipx install --backend pip okad
 ```
 
 Or upgrade: `uv self update` / `brew upgrade uv`.
