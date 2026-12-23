@@ -17,7 +17,7 @@ OKAD is young on purpose. The north star stays fixed: **a stranger can understan
 - [x] Deeper extractors without raising node count (aggregate smarter)
 - [ ] `okad watch` — refresh skeleton on file change
 - [ ] Export: SVG for docs, Mermaid for PRs
-- [ ] Diff two story maps across git commits (“what flow changed?”)
+- [x] Diff two story maps across git commits (“what flow changed?”)
 
 ## Later / maybe
 

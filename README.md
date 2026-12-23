@@ -89,6 +89,7 @@ cd examples/mini-shop                # then open okad-out/story.html
 okad update            get the latest release and refresh the skill
 okad render [path]     rebuild story.html from story.json
 okad open [path]       print where story.html is
+okad diff old.json     what changed between an older story.json and this one
 okad install --project also add the skill and an AGENTS.md note to this folder
 ```
 

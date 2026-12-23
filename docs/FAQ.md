@@ -28,6 +28,17 @@ Always `okad-out/` under the project you scanned. Gitignore it unless you intent
 
 Yes, if you want the team to browse a frozen map. Prefer committing `story.json` + regenerating HTML, or committing both for convenience.
 
+## What changed in the flow between two commits?
+
+If `story.json` is committed, compare it with an older one:
+
+```bash
+git show main:okad-out/story.json > /tmp/before.json
+okad diff /tmp/before.json
+```
+
+Skeleton links come from the code, so they are the reliable part. Labels and journeys are written by a model and can change between two runs on the same code.
+
 ## Windows?
 
 Python 3.10+ works. Activate venv with `.venv\Scripts\activate`. Open HTML with `start okad-out\story.html`.
