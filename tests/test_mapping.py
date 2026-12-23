@@ -375,6 +375,27 @@ RUST_APP = {
 }
 
 
+def test_super_inside_an_inline_rust_module_is_the_same_file(tmp_path: Path) -> None:
+    files = {
+        "src/lib.rs": "mod solver;\nmod error;\n",
+        "src/main.rs": "fn main() {}\nmod tests {\n    use super::*;\n}\n",
+        "src/error.rs": "pub struct Error;\n",
+        "src/solver/mod.rs": "mod ldl;\nmod step;\nmod dense;\npub struct Settings;\n",
+        "src/solver/ldl.rs": (
+            "pub fn factor() {}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n\n    mod deep {\n"
+            "        use super::super::factor;\n        fn t() { super::super::factor() }\n    }\n}\n"
+        ),
+        "src/solver/step.rs": "pub fn go() {\n    use super::Settings;\n}\n",
+        "src/solver/dense.rs": "mod tests {\n    use super::super::step::go;\n}\n\nuse super::ldl::factor;\n",
+    }
+    found = _project(tmp_path, files).meta["files"]
+    assert found["src/main.rs"] == []
+    assert found["src/solver/ldl.rs"] == []
+    # Real links to the parent and its modules stay, inside a function and after an inline module too.
+    assert found["src/solver/step.rs"] == ["src/solver/mod.rs"]
+    assert found["src/solver/dense.rs"] == ["src/solver/ldl.rs", "src/solver/step.rs"]
+
+
 def test_rust_modules_crates_and_routes(tmp_path: Path) -> None:
     graph = _project(tmp_path, RUST_APP)
     files, api, core = graph.meta["files"], "crates/api/src", "crates/core/src"

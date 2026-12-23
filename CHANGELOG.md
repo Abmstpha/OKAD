@@ -12,6 +12,19 @@ OKAD follows [Semantic Versioning](https://semver.org/).
 - Richer multi-language extractors (Go, Rails, Nest deeper)
 - SVG / GraphML export
 
+### Added
+
+- `okad diff` shows what changed between two story maps (@eminyous, #3)
+- `okad update --github` and `install.sh --github` install the unreleased version (@eminyous, #2)
+- Libraries and command-line tools: the map starts at their commands and public modules (@eminyous, #8)
+- Actix `web::resource` routes (@eminyous, #6)
+
+### Fixed
+
+- Malformed Rust files no longer crash or stall a scan (@eminyous, #4)
+- Each Rust route is linked only to what its handler uses, not to everything in its file (@eminyous, #6)
+- `super` inside an inline Rust module, such as `mod tests { }`, no longer links a file to its parent
+
 ## [0.13.0] — 2026-12-23
 
 ### Added

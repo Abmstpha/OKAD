@@ -40,6 +40,8 @@ _RB_REQUIRE = re.compile(r"""^\s*require(?:_relative)?\s*\(?['"]([^'"\n]+)['"]""
 _RS_USE = re.compile(r"^[ \t]*(?:pub(?:\([^)\n]*\))?\s+)?use\s+([^;]+)", re.MULTILINE)
 _RS_ITEM = re.compile(r"([^{},]*)([{},])")
 _RS_MOD = re.compile(r"^[ \t]*(?:pub(?:\([^)\n]*\))?\s+)?mod\s+(\w+)\s*;", re.MULTILINE)
+_RS_INLINE_MOD = re.compile(r"([ \t]*)(?:pub(?:\([^)\n]*\))?\s+)?mod\s+\w+\s*\{\s*$")
+_RS_SUPER = re.compile(r"\b(?:super::)+")
 _RS_PATH = re.compile(r"\b\w+(?:::\w+)+")
 _RS_EXPORT = re.compile(r"^pub(?:\([^)\n]*\))?\s+(?:(?:async|const|unsafe)\s+)*(?:struct|enum|trait|fn|type|const|static|union)\s+(\w+)", re.MULTILINE)
 _RS_ROUTE = re.compile(r"""\.route\(\s*"([^"\n]+)"\s*,|#\[(?:\w+::)*(get|post|put|patch|delete)\(\s*"([^"\n]*)\"""")
@@ -289,7 +291,7 @@ def _read_names(f: FileFacts, rel: str, text: str, resolver: Resolver) -> None:
                 for t in resolver.python_from(rel, module, names)
             ]
     elif rel.endswith(".rs"):
-        for tree in _RS_USE.findall(_no_comments(text)):
+        for tree in _RS_USE.findall(_rust_code(text)):
             for parts in _rust_paths(tree):
                 if (hit := resolver.rust(rel, parts)) and hit[1]:
                     names = None if hit[1][0] == "*" else {hit[1][0]}
@@ -319,6 +321,22 @@ def _names(clause: str, *, last: bool) -> set[str]:
 
 def _no_comments(text: str) -> str:
     return re.sub(r"//[^\n]*|/\*.*?(?:\*/|\Z)", "", text, flags=re.DOTALL)
+
+
+def _rust_code(text: str) -> str:
+    """Drop comments, and write `super` as seen from the file: in `mod tests { }` it is the file itself."""
+    lines, ends = [], []
+
+    def from_file(m: re.Match[str]) -> str:
+        return "super::" * (m[0].count("super") - len(ends)) or "self::"
+
+    for line in _no_comments(text).split("\n"):
+        if ends and line.startswith(ends[-1]):
+            ends.pop()
+        lines.append(_RS_SUPER.sub(from_file, line) if ends else line)
+        if m := _RS_INLINE_MOD.match(line):
+            ends.append(m[1] + "}")
+    return "\n".join(lines)
 
 
 def _rust_paths(tree: str) -> Iterator[list[str]]:
@@ -411,7 +429,7 @@ def _split_rust_routes(rel: str, text: str, whole: FileFacts, resolver: Resolver
     for m, after in zip_longest(items, items[1:]):
         end = text.find("\n}", m.start(), after.start() if after else len(text))
         parts[m[1] or m[2]].append(text[m.start() : end if end > 0 else after and after.start()])
-    trees = _RS_USE.findall(_no_comments(text))
+    trees = _RS_USE.findall(_rust_code(text))
     uses = [path for tree in trees for path in _rust_paths(tree)]
     known = {path[-1]: "::".join(path) for path in uses}
     known |= {new: known[old] for tree in trees for old, new in _RS_RENAME.findall(tree) if old in known}
@@ -640,7 +658,7 @@ class Resolver:
                 header = self._c_header(rel, spec, system=bracket == "<")
                 yield spec, [f for f in (header, header and self.c_source(header)) if f]
         elif ext == ".rs":
-            code = _no_comments(text)
+            code = _rust_code(text)
             paths = [p for tree in _RS_USE.findall(code) for p in _rust_paths(tree)]
             paths += [[mod] for mod in _RS_MOD.findall(code)]
             paths += [p.split("::") for p in set(_RS_PATH.findall(_RS_USE.sub("", code)))]
@@ -782,7 +800,7 @@ class Resolver:
             return found
         if base == here and first not in ("self", "super"):
             return None
-        hit = self._rust_module(base, crate=base == root)
+        hit = rel if base == here else self._rust_module(base, crate=base == root)
         return (hit, parts) if hit else None
 
     def _rust_module(self, base: str, *, crate: bool) -> str | None:
